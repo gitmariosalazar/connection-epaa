@@ -1,6 +1,44 @@
+import {
+  BoxCoverMaterial,
+  InstallationServiceType,
+  IntervenedSurfaceType,
+  JunctionType,
+  MeterLocation,
+  PipeMaterial,
+  SewerSystemType,
+} from '../../../enums/installation-report.enums';
+
 export interface GeoPointResponse {
   latitude: number;
   longitude: number;
+}
+
+export interface WaterInstallationDetailViewResponse {
+  meterNumber: string;
+  meterBrand: string | null;
+  meterModel: string | null;
+  initialReading: number;
+  securitySeal: string;
+  connectionDiameter: string;
+  networkPressurePsi: number | null;
+  meterLocation: MeterLocation | null;
+  location: GeoPointResponse | null;
+}
+
+export interface SewerInstallationDetailViewResponse {
+  systemType: SewerSystemType;
+  pipeDiameter: string;
+  pipeMaterial: PipeMaterial;
+  connectionLengthMeters: number;
+  junctionDepthMeters: number | null;
+  junctionType: JunctionType | null;
+  hasInspectionBox: boolean;
+  inspectionBoxDimension: string | null;
+  boxCoverMaterial: BoxCoverMaterial | null;
+  intervenedSurfaceType: IntervenedSurfaceType;
+  requiresSurfaceRestoration: boolean;
+  inspectionBoxLocation: GeoPointResponse | null;
+  junctionPointLocation: GeoPointResponse | null;
 }
 
 export interface ApproverResponse {
@@ -91,6 +129,7 @@ export interface WorkOrderDetailResponse {
 
 export interface InstallationReportResponse {
   id: string;
+  serviceType: InstallationServiceType;
   result: string;
   installationDate: string;
   meterNumber: string | null;
@@ -98,6 +137,8 @@ export interface InstallationReportResponse {
   securitySeal: string | null;
   connectionDiameter: string | null;
   location: GeoPointResponse | null;
+  waterDetail: WaterInstallationDetailViewResponse | null;
+  sewerDetail: SewerInstallationDetailViewResponse | null;
   finalConditions: string | null;
   observations: string | null;
   clientSignatureUrl: string | null;

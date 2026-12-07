@@ -1,6 +1,9 @@
 import { Controller, Post } from '@nestjs/common';
 import { MessagePattern, Payload } from '@nestjs/microservices';
-import { RegisterCadastralAndActivateUseCase, RegisterCadastralDto } from '../../application/usecases/RegisterCadastralAndActivateUseCase';
+import {
+  RegisterCadastralAndActivateUseCase,
+  RegisterCadastralDto,
+} from '../../application/usecases/RegisterCadastralAndActivateUseCase';
 
 @Controller('cadastral')
 export class CadastralController {

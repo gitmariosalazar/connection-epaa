@@ -1,7 +1,7 @@
 /**
  * DTO para la operación atómica de creación + carga de documentos + envío.
  * Se ejecuta en una sola transacción PostgreSQL:
- *   1. INSERT INTO acometidas.solicitud  → id_solicitud
+ *   1. INSERT INTO tramites.solicitud  → id_solicitud
  *   2. INSERT INTO acometidas.documento_adjunto (batch)
  *   3. fn_cambiar_estado_solicitud(id, 'DOCS_SUBMITTED', ...)
  */
@@ -20,6 +20,8 @@ export class SubmitWithDocumentsRequest {
     public readonly additionalInfo: Record<string, any>,
     // ── Documentos adjuntos ────────────────────────────────────
     public readonly documents: SubmitDocumentItem[],
+    public readonly requestTypeId?: number,
+    public readonly acometidaId?: string | null,
   ) {}
 }
 

@@ -7,7 +7,9 @@ import { ContractModel } from '../../../../domain/schemas/models/ContractModel';
 export class ContractsPostgreSQLPersistence implements InterfaceContractsRepository {
   constructor(private readonly databaseService: DatabaseAbstract) {}
 
-  async generateContract(contract: ContractModel): Promise<ContractModel | null> {
+  async generateContract(
+    contract: ContractModel,
+  ): Promise<ContractModel | null> {
     const result = await this.databaseService.query<any>(
       `INSERT INTO acometidas.contrato_servicio
          (id_solicitud, numero_contrato, id_tarifa, costo_materiales, costo_mano_obra, tasa_conexion, id_generador)
@@ -19,22 +21,37 @@ export class ContractsPostgreSQLPersistence implements InterfaceContractsReposit
          tasa_conexion AS connection_fee, valor_total AS total_value,
          created_at, updated_at`,
       [
-        contract.solicitudId, contract.contractNumber, contract.tariffId,
-        contract.materialCost, contract.laborCost, contract.connectionFee,
+        contract.solicitudId,
+        contract.contractNumber,
+        contract.tariffId,
+        contract.materialCost,
+        contract.laborCost,
+        contract.connectionFee,
         contract.generatorId,
       ],
     );
     if (result.length === 0) return null;
     const r = result[0];
     return new ContractModel(
-      r.contract_id, r.solicitud_id, r.contract_number, null,
-      r.material_cost, r.labor_cost, r.connection_fee,
-      r.signature_status, null, contract.generatorId, r.created_at, r.updated_at,
+      r.contract_id,
+      r.solicitud_id,
+      r.contract_number,
+      null,
+      r.material_cost,
+      r.labor_cost,
+      r.connection_fee,
+      r.signature_status,
+      null,
+      contract.generatorId,
+      r.created_at,
+      r.updated_at,
     );
   }
 
   async signContract(
-    contractId: string, signatureStatus: string, signedContractUrl: string,
+    contractId: string,
+    signatureStatus: string,
+    signedContractUrl: string,
   ): Promise<{ solicitudId: string } | null> {
     const result = await this.databaseService.query<{ id_solicitud: string }>(
       `UPDATE acometidas.contrato_servicio
@@ -46,18 +63,26 @@ export class ContractsPostgreSQLPersistence implements InterfaceContractsReposit
     return result.length > 0 ? { solicitudId: result[0].id_solicitud } : null;
   }
 
-  async changeRequestStatus(solicitudId: string, newStatus: string, userId: string, comment: string): Promise<void> {
+  async changeRequestStatus(
+    solicitudId: string,
+    newStatus: string,
+    userId: string,
+    comment: string,
+  ): Promise<void> {
     await this.databaseService.query(
-      `SELECT acometidas.fn_cambiar_estado_solicitud($1, $2, $3, $4)`,
+      `SELECT tramites.fn_cambiar_estado_solicitud($1, $2, $3, $4)`,
       [solicitudId, newStatus, userId, comment],
     );
   }
 
   async getClientIdBySolicitud(solicitudId: string): Promise<string | null> {
-    const result = await this.databaseService.query<{ id_cliente: string }>(
-      `SELECT id_cliente FROM acometidas.solicitud WHERE id_solicitud = $1`,
+    const result = await this.databaseService.query<{ user_id: string }>(
+      `SELECT COALESCE(cu.cliente_usuario_id::text, s.id_usuario::text, s.id_cliente) AS user_id
+       FROM tramites.solicitud s
+       LEFT JOIN public.cliente_usuario cu ON cu.cliente_id = s.id_cliente AND cu.deleted_at IS NULL
+       WHERE s.id_solicitud = $1`,
       [solicitudId],
     );
-    return result.length > 0 ? result[0].id_cliente : null;
+    return result.length > 0 ? result[0].user_id : null;
   }
 }

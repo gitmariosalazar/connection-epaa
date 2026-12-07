@@ -16,6 +16,9 @@ import { InspectionOrderPostgreSQLModule } from '../../modules/inspection-order/
 import { InstallationOrderPostgreSQLModule } from '../../modules/installation-order/infrastructure/modules/postgresql/installation-order.postgresql.module';
 import { InstallationReportPostgreSQLModule } from '../../modules/installation-report/infrastructure/modules/postgresql/installation-report.postgresql.module';
 import { StateHistoryPostgreSQLModule } from '../../modules/state-history/infrastructure/modules/postgresql/state-history.postgresql.module';
+import { OwnerProcessPostgreSQLModule } from '../../modules/owner-process/infrastructure/modules/postgresql/owner-process.postgresql.module';
+import { SuspensionProcessPostgreSQLModule } from '../../modules/suspension-process/infrastructure/modules/postgresql/suspension-process.postgresql.module';
+import { BenefitProcessPostgreSQLModule } from '../../modules/benefit-process/infrastructure/modules/postgresql/benefit-process.postgresql.module';
 
 @Module({
   imports: [
@@ -39,6 +42,12 @@ import { StateHistoryPostgreSQLModule } from '../../modules/state-history/infras
     InstallationReportPostgreSQLModule,
     // Módulo de Auditoría y Ledger de Estados (SIGEPAA 2.2)
     StateHistoryPostgreSQLModule,
+    // Módulo de Cambio de Propietario / Titularidad de Acometida (Trámite 3)
+    OwnerProcessPostgreSQLModule,
+    // Módulo de Suspensión de Servicio Temporal y Definitiva (Trámite 7)
+    SuspensionProcessPostgreSQLModule,
+    // Módulo de Beneficios Sociales Tercera Edad y Discapacidad (Trámites 5 y 6)
+    BenefitProcessPostgreSQLModule,
   ],
   controllers: [],
   providers: [],

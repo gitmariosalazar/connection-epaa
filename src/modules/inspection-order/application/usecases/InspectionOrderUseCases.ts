@@ -5,22 +5,22 @@ import { INotificationPort } from '../../../../shared/notifications/notification
 // ── DTOs ─────────────────────────────────────────────────────────────────────
 
 export class IssueInspectionOrderDto {
-  solicitudId: string;
+  solicitudId!: string;
   /** ID del técnico inspector asignado (opcional al emitir, puede asignarse después) */
-  technicianId: string | null;
-  description: string;
+  technicianId!: string | null;
+  description!: string;
   /** ID de prioridad en work_orders.prioridad_orden_trabajo */
-  priorityId: number;
-  scheduledDate: string | null;
+  priorityId!: number;
+  scheduledDate!: string | null;
   /** ID del analista que emite la orden */
-  creatorId: string;
+  creatorId!: string;
 }
 
 export class StartInspectionDto {
-  workOrderId: string;
-  technicianId: string;
+  workOrderId!: string;
+  technicianId!: string;
   /** Legacy field: se mantiene por compatibilidad del contrato */
-  startStatusId: number;
+  startStatusId!: number;
 }
 
 // ── Use Cases ─────────────────────────────────────────────────────────────────
@@ -29,7 +29,7 @@ export class StartInspectionDto {
  * Fase 6: Emitir Orden de Inspección (PAGO_CONFIRMADO → ORDEN_INSPECCION_EMITIDA)
  *
  * SRP: Crea la OT en work_orders, la vincula con la solicitud en
- *      acometidas.solicitud_orden_trabajo y transiciona el estado.
+ *      tramites.solicitud_orden_trabajo y transiciona el estado.
  * DIP: Depende de la abstracción InterfaceInspectionOrderRepository.
  */
 @Injectable()
@@ -41,9 +41,7 @@ export class IssueInspectionOrderUseCase {
     private readonly notification: INotificationPort,
   ) {}
 
-  async execute(
-    dto: IssueInspectionOrderDto,
-  ): Promise<{
+  async execute(dto: IssueInspectionOrderDto): Promise<{
     workOrderId: string;
     codigoOrden: string;
     solicitudId: string;

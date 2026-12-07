@@ -1,25 +1,133 @@
 import {
-  SqlViewInstallationReport,
-  SqlViewWorkOrderDetail,
-  SqlViewRequestDetail,
+  BoxCoverMaterial,
+  InstallationServiceType,
+  IntervenedSurfaceType,
+  isBoxCoverMaterial,
+  isInstallationServiceType,
+  isIntervenedSurfaceType,
+  isJunctionType,
+  isMeterLocation,
+  isPipeMaterial,
+  isSewerSystemType,
+  JunctionType,
+  MeterLocation,
+  PipeMaterial,
+  SewerSystemType,
+} from '../../domain/enums/installation-report.enums';
+import {
+  GeoPointResponse,
+  InstallationReportResponse,
+  RequestDetailResponse,
+  SewerInstallationDetailViewResponse,
+  WaterInstallationDetailViewResponse,
+  WorkOrderDetailResponse,
+} from '../../domain/schemas/dto/response/installation-response';
+import {
   GeoJsonPoint,
+  SqlNumericValue,
+  SqlViewInstallationReport,
+  SqlViewRequestDetail,
+  SqlViewSewerDetailJson,
+  SqlViewWaterDetailJson,
+  SqlViewWorkOrderDetail,
 } from '../interfaces/sql/sql-result';
 
-import {
-  InstallationReportResponse,
-  WorkOrderDetailResponse,
-  RequestDetailResponse,
-  GeoPointResponse,
-} from '../../domain/schemas/dto/response/installation-response';
-
 export class WorkOrderInstallationViewAdapter {
+  private static toNullableNumber(value: SqlNumericValue): number | null {
+    if (value === null || value === undefined || value === '') return null;
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+
+  private static toNumber(value: SqlNumericValue, fallback = 0): number {
+    return WorkOrderInstallationViewAdapter.toNullableNumber(value) ?? fallback;
+  }
+
   private static mapGeoJsonToPoint(
-    geom: GeoJsonPoint | null,
+    geom: GeoJsonPoint | null | undefined,
   ): GeoPointResponse | null {
     if (!geom || !geom.coordinates || geom.coordinates.length < 2) return null;
     return {
       longitude: geom.coordinates[0],
       latitude: geom.coordinates[1], // Note: GeoJSON is [longitude, latitude]
+    };
+  }
+
+  private static mapWaterDetail(
+    raw: SqlViewWaterDetailJson | null | undefined,
+  ): WaterInstallationDetailViewResponse | null {
+    if (!raw) return null;
+    const meterLocation: MeterLocation | null =
+      raw.meter_location && isMeterLocation(raw.meter_location)
+        ? raw.meter_location
+        : null;
+
+    return {
+      meterNumber: raw.meter_number,
+      meterBrand: raw.meter_brand,
+      meterModel: raw.meter_model,
+      initialReading: WorkOrderInstallationViewAdapter.toNumber(
+        raw.initial_reading,
+        0,
+      ),
+      securitySeal: raw.security_seal,
+      connectionDiameter: raw.connection_diameter,
+      networkPressurePsi: WorkOrderInstallationViewAdapter.toNullableNumber(
+        raw.network_pressure_psi,
+      ),
+      meterLocation,
+      location: WorkOrderInstallationViewAdapter.mapGeoJsonToPoint(
+        raw.geom_meter,
+      ),
+    };
+  }
+
+  private static mapSewerDetail(
+    raw: SqlViewSewerDetailJson | null | undefined,
+  ): SewerInstallationDetailViewResponse | null {
+    if (!raw) return null;
+    const systemType: SewerSystemType = isSewerSystemType(raw.system_type)
+      ? raw.system_type
+      : SewerSystemType.SANITARIO;
+    const pipeMaterial: PipeMaterial = isPipeMaterial(raw.pipe_material)
+      ? raw.pipe_material
+      : PipeMaterial.PVC;
+    const junctionType: JunctionType | null =
+      raw.junction_type && isJunctionType(raw.junction_type)
+        ? raw.junction_type
+        : null;
+    const boxCoverMaterial: BoxCoverMaterial | null =
+      raw.box_cover_material && isBoxCoverMaterial(raw.box_cover_material)
+        ? raw.box_cover_material
+        : null;
+    const intervenedSurfaceType: IntervenedSurfaceType =
+      isIntervenedSurfaceType(raw.intervened_surface_type)
+        ? raw.intervened_surface_type
+        : IntervenedSurfaceType.TIERRA;
+
+    return {
+      systemType,
+      pipeDiameter: raw.pipe_diameter,
+      pipeMaterial,
+      connectionLengthMeters: WorkOrderInstallationViewAdapter.toNumber(
+        raw.connection_length_m,
+        0,
+      ),
+      junctionDepthMeters: WorkOrderInstallationViewAdapter.toNullableNumber(
+        raw.junction_depth_m,
+      ),
+      junctionType,
+      hasInspectionBox: Boolean(raw.has_inspection_box),
+      inspectionBoxDimension: raw.inspection_box_dimension,
+      boxCoverMaterial,
+      intervenedSurfaceType,
+      requiresSurfaceRestoration: Boolean(raw.requires_surface_restoration),
+      inspectionBoxLocation: WorkOrderInstallationViewAdapter.mapGeoJsonToPoint(
+        raw.geom_inspection_box,
+      ),
+      junctionPointLocation: WorkOrderInstallationViewAdapter.mapGeoJsonToPoint(
+        raw.geom_junction_point,
+      ),
     };
   }
 
@@ -104,17 +212,38 @@ export class WorkOrderInstallationViewAdapter {
   public static mapInstallationViewToResponse(
     raw: SqlViewInstallationReport,
   ): InstallationReportResponse {
+    const serviceType: InstallationServiceType =
+      raw.service_type && isInstallationServiceType(raw.service_type)
+        ? raw.service_type
+        : InstallationServiceType.AGUA_POTABLE;
+
+    const waterDetail = WorkOrderInstallationViewAdapter.mapWaterDetail(
+      raw.water_detail,
+    );
+    const sewerDetail = WorkOrderInstallationViewAdapter.mapSewerDetail(
+      raw.sewer_detail,
+    );
+
+    const unifiedLocation =
+      WorkOrderInstallationViewAdapter.mapGeoJsonToPoint(
+        raw.primary_location,
+      ) ?? WorkOrderInstallationViewAdapter.mapGeoJsonToPoint(raw.location);
+
     return {
       id: raw.report_id,
+      serviceType,
       result: raw.result,
       installationDate: raw.installation_date,
-      meterNumber: raw.meter_number,
-      initialReading: raw.initial_reading,
-      securitySeal: raw.security_seal,
-      connectionDiameter: raw.connection_diameter,
-      location: WorkOrderInstallationViewAdapter.mapGeoJsonToPoint(
-        raw.location,
-      ),
+      meterNumber: waterDetail?.meterNumber ?? raw.meter_number,
+      initialReading:
+        waterDetail?.initialReading ??
+        WorkOrderInstallationViewAdapter.toNullableNumber(raw.initial_reading),
+      securitySeal: waterDetail?.securitySeal ?? raw.security_seal,
+      connectionDiameter:
+        waterDetail?.connectionDiameter ?? raw.connection_diameter,
+      location: unifiedLocation,
+      waterDetail,
+      sewerDetail,
       finalConditions: raw.final_conditions,
       observations: raw.observations,
       clientSignatureUrl: raw.client_signature_url,

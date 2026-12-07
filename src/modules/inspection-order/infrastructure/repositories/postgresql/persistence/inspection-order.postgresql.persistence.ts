@@ -8,7 +8,7 @@ export class InspectionOrderPostgreSQLPersistence implements InterfaceInspection
 
   /**
    * 1. Crea la OT en work_orders.orden_trabajo.
-   * 2. La vincula en acometidas.solicitud_orden_trabajo.
+   * 2. La vincula en tramites.solicitud_orden_trabajo.
    * El código de orden se genera automáticamente por trigger.
    */
   async issueInspectionOrder(
@@ -50,13 +50,13 @@ export class InspectionOrderPostgreSQLPersistence implements InterfaceInspection
        ) VALUES (
          'SOLICITUD',
          $2::uuid,
-         (select sol.numero_solicitud from acometidas.solicitud sol where sol.id_solicitud = $2 limit 1),
+         (select sol.numero_solicitud from tramites.solicitud sol where sol.id_solicitud = $2 limit 1),
          (SELECT id_tipo_trabajo FROM work_orders.tipo_trabajo
           WHERE UPPER(nombre) = UPPER('Inspección de Factibilidad de Acometida') LIMIT 1),
          $1,
-         (SELECT id_cliente FROM acometidas.solicitud WHERE id_solicitud = $2),
+         (SELECT id_cliente FROM tramites.solicitud WHERE id_solicitud = $2),
          CASE WHEN $5::uuid IS NULL THEN 'NOTIFICADA_INSPECCION' ELSE 'PENDIENTE_INSPECCION' END,
-         (SELECT direccion FROM acometidas.solicitud WHERE id_solicitud = $2),
+         (SELECT direccion FROM tramites.solicitud WHERE id_solicitud = $2),
          jsonb_build_object(
            'descripcion', $3::text,
            'scheduled_date', $6::timestamptz,
@@ -83,7 +83,7 @@ export class InspectionOrderPostgreSQLPersistence implements InterfaceInspection
 
     // 2. Vincular OT con la solicitud, tipo = INSPECCION
     await this.databaseService.query(
-      `INSERT INTO acometidas.solicitud_orden_trabajo (id_solicitud, id_orden_trabajo, tipo_orden, numero_orden)
+      `INSERT INTO tramites.solicitud_orden_trabajo (id_solicitud, id_orden_trabajo, tipo_orden, numero_orden)
        VALUES ($1, $2, 'INSPECCION', $3)`,
       [solicitudId, workOrderId, codigoOrden],
     );
@@ -118,7 +118,7 @@ export class InspectionOrderPostgreSQLPersistence implements InterfaceInspection
     // Obtener la solicitud vinculada
     const result = await this.databaseService.query<{ id_solicitud: string }>(
       `SELECT id_solicitud
-       FROM acometidas.solicitud_orden_trabajo
+       FROM tramites.solicitud_orden_trabajo
        WHERE id_orden_trabajo = $1::uuid AND tipo_orden = 'INSPECCION'`,
       [workOrderId],
     );
@@ -133,22 +133,25 @@ export class InspectionOrderPostgreSQLPersistence implements InterfaceInspection
     comment: string,
   ): Promise<void> {
     await this.databaseService.query(
-      `SELECT acometidas.fn_cambiar_estado_solicitud($1::uuid, $2::text, $3::uuid, $4::text, '{}'::jsonb)`,
+      `SELECT tramites.fn_cambiar_estado_solicitud($1::uuid, $2::text, $3::uuid, $4::text, '{}'::jsonb)`,
       [solicitudId, newStatus, userId, comment],
     );
   }
 
   async getClientIdBySolicitud(solicitudId: string): Promise<string | null> {
-    const result = await this.databaseService.query<{ id_cliente: string }>(
-      `SELECT id_cliente FROM acometidas.solicitud WHERE id_solicitud = $1`,
+    const result = await this.databaseService.query<{ user_id: string }>(
+      `SELECT COALESCE(cu.cliente_usuario_id::text, s.id_usuario::text, s.id_cliente) AS user_id
+       FROM tramites.solicitud s
+       LEFT JOIN public.cliente_usuario cu ON cu.cliente_id = s.id_cliente AND cu.deleted_at IS NULL
+       WHERE s.id_solicitud = $1`,
       [solicitudId],
     );
-    return result.length > 0 ? result[0].id_cliente : null;
+    return result.length > 0 ? result[0].user_id : null;
   }
 
   async getAddressBySolicitud(solicitudId: string): Promise<string | null> {
     const result = await this.databaseService.query<{ direccion: string }>(
-      `SELECT direccion FROM acometidas.solicitud WHERE id_solicitud = $1`,
+      `SELECT direccion FROM tramites.solicitud WHERE id_solicitud = $1`,
       [solicitudId],
     );
     return result.length > 0 ? result[0].direccion : null;

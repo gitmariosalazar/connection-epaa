@@ -1,6 +1,29 @@
+import {
+  InspectionServiceType,
+  RoadSurfaceType,
+  SewerCollectorMaterial,
+  SewerSystemType,
+  WaterMainMaterial,
+} from '../../../enums/inspection-report.enums';
+
 export interface GeoPointResponse {
   latitude: number;
   longitude: number;
+}
+
+export interface WaterInspectionDetailViewResponse {
+  connectionDiameter: string;
+  waterMainMaterial: WaterMainMaterial | null;
+  estimatedPressurePsi: number | null;
+}
+
+export interface SewerInspectionDetailViewResponse {
+  systemType: SewerSystemType;
+  pipeDiameter: string;
+  collectorDepthMeters: number;
+  gravityDischarge: boolean;
+  requiresInspectionBox: boolean;
+  collectorMainMaterial: SewerCollectorMaterial | null;
 }
 
 export interface ApproverResponse {
@@ -91,6 +114,9 @@ export interface WorkOrderDetailResponse {
 
 export interface InspectionReportResponse {
   id: string;
+  serviceType: InspectionServiceType;
+  roadSurfaceType: RoadSurfaceType;
+  requiresStreetCrossing: boolean;
   result: string;
   networkDistanceMeters: number | null;
   connectionDiameter: string | null;
@@ -100,6 +126,8 @@ export interface InspectionReportResponse {
   materialsCost: number | null;
   laborCost: number | null;
   totalCost: number | null;
+  waterDetail: WaterInspectionDetailViewResponse | null;
+  sewerDetail: SewerInspectionDetailViewResponse | null;
   isApproved: boolean | null;
   rejectionReason: string | null;
   approvalDate: string | null;

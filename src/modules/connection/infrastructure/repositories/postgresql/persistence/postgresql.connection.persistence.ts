@@ -1224,20 +1224,31 @@ export class PostgresqlConnectionPersistence implements InterfaceConnectionRepos
                 SELECT jsonb_agg(
                     jsonb_build_object(
                         'cadastral_key', sub_lr.clave_catastral,
+                        'cardId', a.cliente_id,
+                        'client_name', COALESCE(CONCAT_WS(' ', ci.nombres, ci.apellidos), e.razon_social),
+                        'meter_number', a.numero_medidor,
                         'reading_date', sub_lr.fecha_lectura,
                         'reading_time', sub_lr.hora_lectura,
                         'reading_month', sub_lr.mes_lectura,
                         'reading_value_current', sub_lr.lectura_actual,
                         'reading_value_preview', sub_lr.lectura_anterior,
-                        'novelty', sub_lr.novedad,
-                        'location_reading', sub_lr.ubicacion_captura
-                    ) ORDER BY sub_lr.fecha_lectura DESC, sub_lr.hora_lectura DESC NULLS LAST, sub_lr.lectura_id DESC
+                        'novelty', sub_lr.novedad
+                    )
+                    ORDER BY sub_lr.fecha_lectura DESC, sub_lr.hora_lectura DESC NULLS LAST, sub_lr.lectura_id DESC
                 )
                 FROM (
-                    SELECT lr.clave_catastral, lr.fecha_lectura, lr.hora_lectura, lr.mes_lectura,
-                        lr.lectura_actual, lr.lectura_anterior, lr.novedad, lr.ubicacion_captura, lr.lectura_id
-                    FROM public.lectura lr
-                    WHERE lr.acometida_id = a.acometida_id AND lr.fecha_lectura IS NOT NULL
+                    SELECT
+                        lr.clave_catastral,
+                        lr.fecha_lectura,
+                        lr.hora_lectura,
+                        lr.mes_lectura,
+                        lr.lectura_actual,
+                        lr.lectura_anterior,
+                        lr.novedad,
+                        lr.lectura_id
+                    FROM lectura lr
+                    WHERE lr.acometida_id = a.acometida_id
+                      AND lr.fecha_lectura IS NOT NULL
                     ORDER BY lr.fecha_lectura DESC, lr.hora_lectura DESC NULLS LAST, lr.lectura_id DESC
                     LIMIT 10
                 ) sub_lr
@@ -1443,20 +1454,31 @@ export class PostgresqlConnectionPersistence implements InterfaceConnectionRepos
                 SELECT jsonb_agg(
                     jsonb_build_object(
                         'cadastral_key', sub_lr.clave_catastral,
+                        'cardId', a.cliente_id,
+                        'client_name', COALESCE(CONCAT_WS(' ', ci.nombres, ci.apellidos), e.razon_social),
+                        'meter_number', a.numero_medidor,
                         'reading_date', sub_lr.fecha_lectura,
                         'reading_time', sub_lr.hora_lectura,
                         'reading_month', sub_lr.mes_lectura,
                         'reading_value_current', sub_lr.lectura_actual,
                         'reading_value_preview', sub_lr.lectura_anterior,
-                        'novelty', sub_lr.novedad,
-                        'location_reading', sub_lr.ubicacion_captura
-                    ) ORDER BY sub_lr.fecha_lectura DESC, sub_lr.hora_lectura DESC NULLS LAST, sub_lr.lectura_id DESC
+                        'novelty', sub_lr.novedad
+                    )
+                    ORDER BY sub_lr.fecha_lectura DESC, sub_lr.hora_lectura DESC NULLS LAST, sub_lr.lectura_id DESC
                 )
                 FROM (
-                    SELECT lr.clave_catastral, lr.fecha_lectura, lr.hora_lectura, lr.mes_lectura,
-                      lr.lectura_actual, lr.lectura_anterior, lr.novedad, lr.ubicacion_captura, lr.lectura_id
-                    FROM public.lectura lr
-                    WHERE lr.acometida_id = a.acometida_id AND lr.fecha_lectura IS NOT NULL
+                    SELECT
+                        lr.clave_catastral,
+                        lr.fecha_lectura,
+                        lr.hora_lectura,
+                        lr.mes_lectura,
+                        lr.lectura_actual,
+                        lr.lectura_anterior,
+                        lr.novedad,
+                        lr.lectura_id
+                    FROM lectura lr
+                    WHERE lr.acometida_id = a.acometida_id
+                      AND lr.fecha_lectura IS NOT NULL
                     ORDER BY lr.fecha_lectura DESC, lr.hora_lectura DESC NULLS LAST, lr.lectura_id DESC
                     LIMIT 10
                 ) sub_lr
@@ -1609,20 +1631,31 @@ export class PostgresqlConnectionPersistence implements InterfaceConnectionRepos
                 SELECT jsonb_agg(
                     jsonb_build_object(
                         'cadastral_key', sub_lr.clave_catastral,
+                        'cardId', a.cliente_id,
+                        'client_name', COALESCE(CONCAT_WS(' ', ci.nombres, ci.apellidos), e.razon_social),
+                        'meter_number', a.numero_medidor,
                         'reading_date', sub_lr.fecha_lectura,
                         'reading_time', sub_lr.hora_lectura,
                         'reading_month', sub_lr.mes_lectura,
                         'reading_value_current', sub_lr.lectura_actual,
                         'reading_value_preview', sub_lr.lectura_anterior,
-                        'novelty', sub_lr.novedad,
-                        'location_reading', sub_lr.ubicacion_captura
-                    ) ORDER BY sub_lr.fecha_lectura DESC, sub_lr.hora_lectura DESC NULLS LAST, sub_lr.lectura_id DESC
+                        'novelty', sub_lr.novedad
+                    )
+                    ORDER BY sub_lr.fecha_lectura DESC, sub_lr.hora_lectura DESC NULLS LAST, sub_lr.lectura_id DESC
                 )
                 FROM (
-                    SELECT lr.clave_catastral, lr.fecha_lectura, lr.hora_lectura, lr.mes_lectura,
-                      lr.lectura_actual, lr.lectura_anterior, lr.novedad, lr.ubicacion_captura, lr.lectura_id
-                    FROM public.lectura lr
-                    WHERE lr.acometida_id = a.acometida_id AND lr.fecha_lectura IS NOT NULL
+                    SELECT
+                        lr.clave_catastral,
+                        lr.fecha_lectura,
+                        lr.hora_lectura,
+                        lr.mes_lectura,
+                        lr.lectura_actual,
+                        lr.lectura_anterior,
+                        lr.novedad,
+                        lr.lectura_id
+                    FROM lectura lr
+                    WHERE lr.acometida_id = a.acometida_id
+                      AND lr.fecha_lectura IS NOT NULL
                     ORDER BY lr.fecha_lectura DESC, lr.hora_lectura DESC NULLS LAST, lr.lectura_id DESC
                     LIMIT 10
                 ) sub_lr

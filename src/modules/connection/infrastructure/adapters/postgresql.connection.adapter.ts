@@ -218,6 +218,9 @@ export class ConnectionSqlAdapter {
       lastReadings: connection.last_readings
         ? connection.last_readings.map((reading) => ({
             cadastralKey: reading.cadastral_key,
+            cardId: reading.card_id,
+            clientName: reading.client_name,
+            meterNumber: reading.meter_number,
             readingDate: reading.reading_date,
             readingTime: reading.reading_time,
             readingMonth: reading.reading_month,
@@ -316,6 +319,9 @@ export class ConnectionSqlAdapter {
       lastReadings: connection.last_readings
         ? connection.last_readings.map((reading) => ({
             cadastralKey: reading.cadastral_key,
+            cardId: reading.card_id,
+            clientName: reading.client_name,
+            meterNumber: reading.meter_number,
             readingDate: reading.reading_date,
             readingTime: reading.reading_time,
             readingMonth: reading.reading_month,
@@ -378,6 +384,9 @@ export class ConnectionSqlAdapter {
       lastReadings: connection.last_readings
         ? connection.last_readings.map((reading) => ({
             cadastralKey: reading.cadastral_key,
+            cardId: reading.card_id,
+            clientName: reading.client_name,
+            meterNumber: reading.meter_number,
             readingDate: reading.reading_date,
             readingTime: reading.reading_time,
             readingMonth: reading.reading_month,

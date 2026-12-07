@@ -4,9 +4,7 @@ import { InterfaceDocumentValidationRepository } from '../../../../domain/contra
 import { DocumentValidationModel } from '../../../../domain/schemas/models/DocumentValidationModel';
 
 @Injectable()
-export class DocumentValidationPostgreSQLPersistence
-  implements InterfaceDocumentValidationRepository
-{
+export class DocumentValidationPostgreSQLPersistence implements InterfaceDocumentValidationRepository {
   constructor(private readonly databaseService: DatabaseAbstract) {}
 
   /**
@@ -17,8 +15,21 @@ export class DocumentValidationPostgreSQLPersistence
    */
   private mapStatusToDb(validationStatus: string): string {
     const map: Record<string, string> = {
-      APROBADO:  'VALIDO',
+      APROBADO: 'VALIDO',
       RECHAZADO: 'INVALIDO',
+    };
+    return map[validationStatus] ?? validationStatus;
+  }
+
+  /**
+   * Mapea el valor de la API al valor de `documents.documento.estado`.
+   * API: APROBADO | RECHAZADO | PENDIENTE -> documents.documento: APROBADO | RECHAZADO | EN_VALIDACION
+   */
+  private mapStatusToUnifiedDocuments(validationStatus: string): string {
+    const map: Record<string, string> = {
+      APROBADO: 'APROBADO',
+      RECHAZADO: 'RECHAZADO',
+      PENDIENTE: 'EN_VALIDACION',
     };
     return map[validationStatus] ?? validationStatus;
   }
@@ -29,6 +40,7 @@ export class DocumentValidationPostgreSQLPersistence
     observation: string | null,
     validatorId: string,
   ): Promise<DocumentValidationModel | null> {
+    // 1. Flujo original (Trámite 1 - Nueva Acometida): acometidas.documento_adjunto
     // Convertir APROBADO/RECHAZADO → VALIDO/INVALIDO antes de persistir
     const dbStatus = this.mapStatusToDb(validationStatus);
 
@@ -57,15 +69,59 @@ export class DocumentValidationPostgreSQLPersistence
       updated_at: Date;
     }>(query, [dbStatus, observation, validatorId, documentId]);
 
-    if (result.length === 0) return null;
-    const row = result[0];
+    if (result.length > 0) {
+      const row = result[0];
+      return new DocumentValidationModel(
+        row.document_id,
+        row.validation_status,
+        row.observation,
+        row.validator_id,
+        row.validation_date,
+        row.updated_at,
+      );
+    }
+
+    // 2. Fallback seguro para trámites en esquema unificado `documents.documento`
+    //    (ej. Trámite 3: CAMBIO_TITULAR y trámites ciudadanos) sin romper Trámite 1.
+    const unifiedStatus = this.mapStatusToUnifiedDocuments(validationStatus);
+    const rejectionReason = unifiedStatus === 'RECHAZADO' ? observation : null;
+    const auditMetadata = {
+      validado_por: validatorId,
+      fecha_validacion: new Date().toISOString(),
+      observacion_validacion: observation,
+    };
+
+    const unifiedResult = await this.databaseService.query<{
+      documento_id: string;
+      estado: string;
+      motivo_rechazo: string | null;
+      updated_at: Date;
+    }>(
+      `UPDATE documents.documento
+       SET estado = $1::varchar,
+           motivo_rechazo = $2::text,
+           metadatos_extras = COALESCE(metadatos_extras, '{}'::jsonb) || $3::jsonb,
+           updated_at = NOW()
+       WHERE documento_id = $4::uuid
+         AND deleted_at IS NULL
+       RETURNING documento_id, estado, motivo_rechazo, updated_at`,
+      [
+        unifiedStatus,
+        rejectionReason,
+        JSON.stringify(auditMetadata),
+        documentId,
+      ],
+    );
+
+    if (unifiedResult.length === 0) return null;
+    const unifiedRow = unifiedResult[0];
     return new DocumentValidationModel(
-      row.document_id,
-      row.validation_status,
-      row.observation,
-      row.validator_id,
-      row.validation_date,
-      row.updated_at,
+      unifiedRow.documento_id,
+      unifiedRow.estado,
+      unifiedRow.motivo_rechazo,
+      validatorId,
+      unifiedRow.updated_at,
+      unifiedRow.updated_at,
     );
   }
 
@@ -75,9 +131,27 @@ export class DocumentValidationPostgreSQLPersistence
     userId: string,
     comment: string,
   ): Promise<void> {
+    if (newStatus === 'DOCS_APPROVED') {
+      await this.databaseService.query(
+        `UPDATE tramites.solicitud
+         SET id_analista = COALESCE(id_analista, $1::uuid),
+             motivo_rechazo = NULL
+         WHERE id_solicitud = $2::uuid`,
+        [userId, solicitudId],
+      );
+    } else if (newStatus === 'DOCS_REJECTED') {
+      await this.databaseService.query(
+        `UPDATE tramites.solicitud
+         SET id_analista = COALESCE(id_analista, $1::uuid),
+             motivo_rechazo = COALESCE($2::text, motivo_rechazo)
+         WHERE id_solicitud = $3::uuid`,
+        [userId, comment, solicitudId],
+      );
+    }
+
     // Principio de Auditoría: SIEMPRE llamar la función de la BD, nunca UPDATE directo
     await this.databaseService.query(
-      `SELECT acometidas.fn_cambiar_estado_solicitud($1, $2, $3, $4)`,
+      `SELECT tramites.fn_cambiar_estado_solicitud($1, $2, $3, $4)`,
       [solicitudId, newStatus, userId, comment],
     );
   }
@@ -89,14 +163,27 @@ export class DocumentValidationPostgreSQLPersistence
       `SELECT id_solicitud FROM acometidas.documento_adjunto WHERE id_documento = $1`,
       [documentId],
     );
-    return result.length > 0 ? result[0].id_solicitud : null;
+    if (result.length > 0) {
+      return result[0].id_solicitud;
+    }
+
+    const unifiedResult = await this.databaseService.query<{
+      solicitud_id: string;
+    }>(
+      `SELECT solicitud_id FROM documents.relacion_solicitud WHERE documento_id = $1::uuid LIMIT 1`,
+      [documentId],
+    );
+    return unifiedResult.length > 0 ? unifiedResult[0].solicitud_id : null;
   }
 
   async getClientIdBySolicitud(solicitudId: string): Promise<string | null> {
-    const result = await this.databaseService.query<{ id_cliente: string }>(
-      `SELECT id_cliente FROM acometidas.solicitud WHERE id_solicitud = $1`,
+    const result = await this.databaseService.query<{ user_id: string }>(
+      `SELECT COALESCE(cu.cliente_usuario_id::text, s.id_usuario::text, s.id_cliente) AS user_id
+       FROM tramites.solicitud s
+       LEFT JOIN public.cliente_usuario cu ON cu.cliente_id = s.id_cliente AND cu.deleted_at IS NULL
+       WHERE s.id_solicitud = $1`,
       [solicitudId],
     );
-    return result.length > 0 ? result[0].id_cliente : null;
+    return result.length > 0 ? result[0].user_id : null;
   }
 }

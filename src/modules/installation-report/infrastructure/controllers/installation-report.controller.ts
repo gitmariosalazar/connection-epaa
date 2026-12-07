@@ -1,22 +1,16 @@
-import {
-  Controller,
-  Post,
-  Body,
-  Req,
-  Get,
-  Param,
-  BadRequestException,
-  NotFoundException,
-} from '@nestjs/common';
-import { MessagePattern, Payload } from '@nestjs/microservices';
-import {
-  SubmitInstallationReportUseCase,
-  GetInstallationReportByWorkOrderUseCase,
-} from '../../application/usecases/InstallationReportUseCases';
-import { GetWorkOrderInstallationDetailByOrderCodeOrRequestNumberUseCase } from '../../application/usecases/InstallationReportUseCases';
+import { Controller, Get, Post } from '@nestjs/common';
+import { MessagePattern, Payload, RpcException } from '@nestjs/microservices';
+import { statusCode } from '../../../../settings/environments/status-code';
 import { SubmitInstallationReportDto } from '../../application/dto/request/submit-installation-report.dto';
 import { InstallationReportResponseDto } from '../../application/dto/response/installation-report.response.dto';
+import {
+  GetInstallationReportByWorkOrderUseCase,
+  GetWorkOrderInstallationDetailByOrderCodeOrRequestNumberUseCase,
+  SubmitInstallationReportUseCase,
+} from '../../application/usecases/InstallationReportUseCases';
 import { InstallationReportResponse } from '../../domain/schemas/dto/response/installation-response';
+
+const WORK_ORDER_COMPLETED_STATUS = 'INSTALACION_EJECUTADA';
 
 @Controller('installation-reports')
 export class InstallationReportController {
@@ -32,16 +26,17 @@ export class InstallationReportController {
     @Payload() dto: SubmitInstallationReportDto,
   ): Promise<InstallationReportResponseDto> {
     const technicianId = dto.userId;
-    if (!technicianId) {
-      throw new BadRequestException(
-        'El identificador del técnico (userId) es requerido',
-      );
+    if (!technicianId || !technicianId.trim()) {
+      throw new RpcException({
+        message: 'El identificador del técnico (userId) es requerido',
+        statusCode: statusCode.BAD_REQUEST,
+      });
     }
 
     const report = await this.submitInstallationReportUseCase.execute(
       dto,
       technicianId,
-      'INSTALACION_EJECUTADA', // Estado de Work Order
+      WORK_ORDER_COMPLETED_STATUS,
     );
 
     return new InstallationReportResponseDto(report);
@@ -62,16 +57,9 @@ export class InstallationReportController {
   @MessagePattern('installation_report.get-by-order-code-or-request-number')
   async getReportByOrderCodeOrRequestNumber(
     @Payload() payload: { orderCodeOrRequestNumber: string },
-  ): Promise<InstallationReportResponse | null> {
-    const report =
-      await this.getInstallationReportByOrderCodeOrRequestNumberUseCase.execute(
-        payload.orderCodeOrRequestNumber,
-      );
-    if (!report) {
-      throw new NotFoundException(
-        `No se encontró un informe de instalación para el código de orden o número de solicitud: ${payload.orderCodeOrRequestNumber}`,
-      );
-    }
-    return report;
+  ): Promise<InstallationReportResponse> {
+    return await this.getInstallationReportByOrderCodeOrRequestNumberUseCase.execute(
+      payload.orderCodeOrRequestNumber,
+    );
   }
 }

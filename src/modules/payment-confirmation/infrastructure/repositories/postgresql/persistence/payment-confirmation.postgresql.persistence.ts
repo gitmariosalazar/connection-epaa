@@ -3,9 +3,7 @@ import { DatabaseAbstract } from '../../../../../../shared/connections/database/
 import { InterfacePaymentConfirmationRepository } from '../../../../domain/contracts/payment-confirmation.interface.repository';
 
 @Injectable()
-export class PaymentConfirmationPostgreSQLPersistence
-  implements InterfacePaymentConfirmationRepository
-{
+export class PaymentConfirmationPostgreSQLPersistence implements InterfacePaymentConfirmationRepository {
   constructor(private readonly databaseService: DatabaseAbstract) {}
 
   async confirmInvoicePayment(
@@ -26,7 +24,13 @@ export class PaymentConfirmationPostgreSQLPersistence
            updated_at = NOW()
        WHERE id_factura = $5
        RETURNING id_solicitud`,
-      [paymentMethod, paymentReference, proofOfPaymentUrl, collectorId, invoiceId],
+      [
+        paymentMethod,
+        paymentReference,
+        proofOfPaymentUrl,
+        collectorId,
+        invoiceId,
+      ],
     );
     return result.length > 0 ? result[0].id_solicitud : null;
   }
@@ -51,16 +55,19 @@ export class PaymentConfirmationPostgreSQLPersistence
     comment: string,
   ): Promise<void> {
     await this.databaseService.query(
-      `SELECT acometidas.fn_cambiar_estado_solicitud($1, $2, $3, $4)`,
+      `SELECT tramites.fn_cambiar_estado_solicitud($1, $2, $3, $4)`,
       [solicitudId, newStatus, userId, comment],
     );
   }
 
   async getClientIdBySolicitud(solicitudId: string): Promise<string | null> {
-    const result = await this.databaseService.query<{ id_cliente: string }>(
-      `SELECT id_cliente FROM acometidas.solicitud WHERE id_solicitud = $1`,
+    const result = await this.databaseService.query<{ user_id: string }>(
+      `SELECT COALESCE(cu.cliente_usuario_id::text, s.id_usuario::text, s.id_cliente) AS user_id
+       FROM tramites.solicitud s
+       LEFT JOIN public.cliente_usuario cu ON cu.cliente_id = s.id_cliente AND cu.deleted_at IS NULL
+       WHERE s.id_solicitud = $1`,
       [solicitudId],
     );
-    return result.length > 0 ? result[0].id_cliente : null;
+    return result.length > 0 ? result[0].user_id : null;
   }
 }

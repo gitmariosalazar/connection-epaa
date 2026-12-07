@@ -86,13 +86,16 @@ export interface ConnectionAndPropertySqlResponse {
   person: ClientSqlResponse | null;
   // Property Data
   property: PropertyResponse | null;
-  last_readings: LastReadingResponse[] | null;
+  last_readings: LastReadingSqlResult[] | null;
   photo_facade: PhotoSqlResponse[] | null;
   photo_meter: PhotoSqlResponse[] | null;
 }
 
-export interface LastReadingResponse {
+export interface LastReadingSqlResult {
   cadastral_key: string;
+  card_id: string;
+  client_name: string;
+  meter_number: string;
   reading_date: string | Date;
   reading_time: string;
   reading_month: string;
@@ -173,7 +176,7 @@ export interface ConnectionWithPropertySqlResponse {
   person: ClientSqlResponse | null;
   // Property Data
   properties: PropertyResponse[];
-  last_readings: LastReadingResponse[] | null;
+  last_readings: LastReadingSqlResult[] | null;
 }
 
 export interface ConnectionWithoutPropertySqlResponse {
@@ -212,7 +215,7 @@ export interface ConnectionWithoutPropertySqlResponse {
   // Client Data
   company: CompanySqlResponse | null;
   person: ClientSqlResponse | null;
-  last_readings: LastReadingResponse[] | null;
+  last_readings: LastReadingSqlResult[] | null;
   history_meters: HistoryMetersSqlResponse[] | null;
   photo_facade: PhotoSqlResponse[] | null;
   photo_meter: PhotoSqlResponse[] | null;

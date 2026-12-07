@@ -1,0 +1,25 @@
+export class SuspensionHistoryEntryModel {
+  constructor(
+    public readonly historyId: number,
+    public readonly connectionId: string,
+    public readonly clientId: string,
+    public readonly clientName: string,
+    public readonly previousStateId: number | null,
+    public readonly previousStateName: string | null,
+    public readonly newStateId: number,
+    public readonly newStateName: string,
+    public readonly suspensionType: 'TEMPORAL' | 'DEFINITIVA',
+    public readonly changeDate: Date,
+    public readonly effectiveDate: Date,
+    public readonly reason: string,
+    public readonly procedureNumber: string | null,
+    public readonly observations: string | null,
+    public readonly operatorUserId: string | null,
+    public readonly operatorUsername: string | null,
+    public readonly origin: string,
+    public readonly documentId: string | null,
+    public readonly documentName: string | null,
+    public readonly documentStoragePath: string | null,
+    public readonly documentHashSha256: string | null,
+  ) {}
+}

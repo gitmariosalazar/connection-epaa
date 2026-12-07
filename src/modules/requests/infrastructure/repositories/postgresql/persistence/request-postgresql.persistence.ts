@@ -37,11 +37,12 @@ export class RequestPostgreSQLPersistence implements InterfaceConnectionRequestR
   async createConnectionRequest(
     request: RequestModel,
   ): Promise<RequestModel | null> {
+    const requestTypeId = (request as any).requestTypeId ? Number((request as any).requestTypeId) : 1;
     const query: string = `
-    INSERT INTO acometidas.solicitud (
-        id_cliente, tipo_persona, tipo_acometida, uso_predio, direccion, clave_catastral, geom, datos_adicionales  
+    INSERT INTO tramites.solicitud (
+        id_tipo_solicitud, id_cliente, tipo_persona, tipo_acometida, uso_predio, direccion, clave_catastral, geom, datos_adicionales  
     ) VALUES (  
-        $1, $2, $3, $4, $5, $6, CASE WHEN CAST($7 AS text) IS NULL THEN NULL ELSE ST_GeomFromText(CAST($7 AS text), 4326) END, $8
+        $1, $2, $3, $4, $5, $6, $7, CASE WHEN CAST($8 AS text) IS NULL THEN NULL ELSE ST_GeomFromText(CAST($8 AS text), 4326) END, $9
     ) RETURNING
       id_solicitud AS request_id,
       id_cliente AS client_id,
@@ -59,6 +60,7 @@ export class RequestPostgreSQLPersistence implements InterfaceConnectionRequestR
     `;
 
     const values = [
+      requestTypeId,
       request.clientId,
       request.personType,
       request.connectionType,
@@ -91,21 +93,20 @@ export class RequestPostgreSQLPersistence implements InterfaceConnectionRequestR
     requestId: string,
     updateData: Partial<RequestModel>,
   ): Promise<RequestModel | null> {
-    try {
-      const existingRequest: RequestModel | null =
-        await this.getConnectionRequestById(requestId);
-      if (!existingRequest) {
-        return null;
-      }
+    const existingRequest: RequestModel | null =
+      await this.getConnectionRequestById(requestId);
+    if (!existingRequest) {
+      return null;
+    }
 
-      const updatedRequest: RequestModel = {
-        ...existingRequest,
-        ...updateData,
-        updatedAt: new Date(),
-      };
+    const updatedRequest: RequestModel = {
+      ...existingRequest,
+      ...updateData,
+      updatedAt: new Date(),
+    };
 
-      const query: string = `
-        UPDATE acometidas.solicitud
+    const query: string = `
+        UPDATE tramites.solicitud
         SET
           direccion = $1,
           clave_catastral = $2,
@@ -130,38 +131,34 @@ export class RequestPostgreSQLPersistence implements InterfaceConnectionRequestR
           updated_at;
       `;
 
-      const values = [
-        updatedRequest.address,
-        updatedRequest.cadastralKey,
-        updatedRequest.geom,
-        JSON.stringify(updatedRequest.additionalInfo ?? {}),
-        updatedRequest.analysticId,
-        updatedRequest.updatedAt,
-        requestId,
-      ];
+    const values = [
+      updatedRequest.address,
+      updatedRequest.cadastralKey,
+      updatedRequest.geom,
+      JSON.stringify(updatedRequest.additionalInfo ?? {}),
+      updatedRequest.analysticId,
+      updatedRequest.updatedAt,
+      requestId,
+    ];
 
-      const result = await this.databaseSService.query<RequestSqlResult>(
-        query,
-        values,
+    const result = await this.databaseSService.query<RequestSqlResult>(
+      query,
+      values,
+    );
+
+    if (result.length > 0) {
+      const model: RequestModel = RequestAdapter.toRequestModelFromSqlResult(
+        result[0],
       );
-
-      if (result.length > 0) {
-        const model: RequestModel = RequestAdapter.toRequestModelFromSqlResult(
-          result[0],
-        );
-        return model;
-      }
-      return null;
-    } catch (error) {
-      throw error;
+      return model;
     }
+    return null;
   }
 
   async getConnectionRequestById(
     requestId: string,
   ): Promise<RequestModel | null> {
-    try {
-      const query: string = `
+    const query: string = `
         SELECT
           id_solicitud AS request_id,
           id_cliente AS client_id,
@@ -176,25 +173,21 @@ export class RequestPostgreSQLPersistence implements InterfaceConnectionRequestR
           id_analista AS analystic_id,
           created_at,
           updated_at
-        FROM acometidas.solicitud
+        FROM tramites.solicitud
         WHERE id_solicitud = $1 AND is_deleted = FALSE;
       `;
 
-      const result = await this.databaseSService.query<RequestSqlResult>(
-        query,
-        [requestId],
-      );
+    const result = await this.databaseSService.query<RequestSqlResult>(query, [
+      requestId,
+    ]);
 
-      if (result.length > 0) {
-        const model: RequestModel = RequestAdapter.toRequestModelFromSqlResult(
-          result[0],
-        );
-        return model;
-      }
-      return null;
-    } catch (error) {
-      throw error;
+    if (result.length > 0) {
+      const model: RequestModel = RequestAdapter.toRequestModelFromSqlResult(
+        result[0],
+      );
+      return model;
     }
+    return null;
   }
 
   async findAllConnectionRequests(
@@ -202,8 +195,7 @@ export class RequestPostgreSQLPersistence implements InterfaceConnectionRequestR
     offset: number,
     status?: string,
   ): Promise<RequestModel[]> {
-    try {
-      const query: string = `
+    const query: string = `
         SELECT
           id_solicitud AS request_id,
           id_cliente AS client_id,
@@ -218,41 +210,33 @@ export class RequestPostgreSQLPersistence implements InterfaceConnectionRequestR
           id_analista AS analystic_id,
           created_at,
           updated_at
-        FROM acometidas.solicitud
+        FROM tramites.solicitud
         WHERE is_deleted = FALSE
           AND ($3::text IS NULL OR estado = $3)
         ORDER BY created_at DESC
         LIMIT $1 OFFSET $2;
       `;
 
-      const result = await this.databaseSService.query<RequestSqlResult>(
-        query,
-        [limit, offset, status ?? null],
-      );
+    const result = await this.databaseSService.query<RequestSqlResult>(query, [
+      limit,
+      offset,
+      status ?? null,
+    ]);
 
-      return result.map((row) =>
-        RequestAdapter.toRequestModelFromSqlResult(row),
-      );
-    } catch (error) {
-      throw error;
-    }
+    return result.map((row) => RequestAdapter.toRequestModelFromSqlResult(row));
   }
 
   async deleteConnectionRequest(requestId: string): Promise<boolean> {
-    try {
-      const query: string = `
-      UPDATE acometidas.solicitud
+    const query: string = `
+      UPDATE tramites.solicitud
       SET 
         is_deleted = TRUE,
         deleted_at = NOW()
       WHERE id_solicitud = $1 AND is_deleted = FALSE;
       `;
 
-      const result = await this.databaseSService.execute(query, [requestId]);
-      return result.affectedRows > 0;
-    } catch (error) {
-      throw error;
-    }
+    const result = await this.databaseSService.execute(query, [requestId]);
+    return result.affectedRows > 0;
   }
 
   /**
@@ -269,7 +253,7 @@ export class RequestPostgreSQLPersistence implements InterfaceConnectionRequestR
       const solicitudRows = await client.query<{
         id_analista: string | null;
       }>(
-        `SELECT id_analista FROM acometidas.solicitud WHERE id_solicitud = $1 FOR UPDATE`,
+        `SELECT id_analista FROM tramites.solicitud WHERE id_solicitud = $1 FOR UPDATE`,
         [solicitudId],
       );
       if (solicitudRows.length === 0) {
@@ -297,7 +281,7 @@ export class RequestPostgreSQLPersistence implements InterfaceConnectionRequestR
       }
 
       await client.query(
-        `UPDATE acometidas.solicitud SET id_analista = $1 WHERE id_solicitud = $2`,
+        `UPDATE tramites.solicitud SET id_analista = $1 WHERE id_solicitud = $2`,
         [analystId, solicitudId],
       );
 
@@ -307,7 +291,7 @@ export class RequestPostgreSQLPersistence implements InterfaceConnectionRequestR
 
   /**
    * Transición de estado segura: SIEMPRE via fn_cambiar_estado_solicitud.
-   * Nunca usar UPDATE acometidas.solicitud SET estado = ... directamente.
+   * Nunca usar UPDATE tramites.solicitud SET estado = ... directamente.
    */
   async changeRequestStatus(
     solicitudId: string,
@@ -316,7 +300,7 @@ export class RequestPostgreSQLPersistence implements InterfaceConnectionRequestR
     comment: string,
   ): Promise<void> {
     await this.databaseSService.query(
-      `SELECT acometidas.fn_cambiar_estado_solicitud($1, $2, $3, $4)`,
+      `SELECT tramites.fn_cambiar_estado_solicitud($1, $2, $3, $4)`,
       [solicitudId, newStatus, userId, comment],
     );
   }
@@ -326,21 +310,39 @@ export class RequestPostgreSQLPersistence implements InterfaceConnectionRequestR
   ): Promise<SubmitWithDocumentsResponse> {
     return this.databaseSService.transaction(async (client) => {
       // PASO 1: Crear la solicitud (inicia en DRAFT automáticamente)
+      const requestTypeId = dto.requestTypeId ? Number(dto.requestTypeId) : 1;
+
+      // id_usuario en tramites.solicitud tiene FK hacia public.usuarios (empleados/analistas).
+      // Si el trámite proviene del portal de clientes, el userId es de cliente_usuario, por lo que id_usuario debe ser NULL.
+      let internalUserId: string | null = null;
+      if (dto.userId) {
+        const userExists = await client.query<{ usuario_id: string }>(
+          `SELECT usuario_id FROM public.usuarios WHERE usuario_id = $1 LIMIT 1`,
+          [dto.userId],
+        );
+        if (userExists.length > 0) {
+          internalUserId = dto.userId;
+        }
+      }
+
       const solicitudRows = await client.query<{
         id_solicitud: string;
         numero_solicitud: string;
       }>(
-        `INSERT INTO acometidas.solicitud (
-            id_cliente, tipo_persona, tipo_acometida, uso_predio,
-            direccion, clave_catastral, geom, datos_adicionales
-         ) VALUES ($1, $2, $3, $4, $5, $6,
-            CASE WHEN $7::float IS NOT NULL AND $8::float IS NOT NULL
-                 THEN ST_SetSRID(ST_MakePoint($7::float, $8::float), 4326)
+        `INSERT INTO tramites.solicitud (
+            id_tipo_solicitud, id_cliente, id_usuario, tipo_persona, tipo_acometida, uso_predio,
+            direccion, clave_catastral, geom, datos_adicionales, acometida_id
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
+            CASE WHEN $9::float IS NOT NULL AND $10::float IS NOT NULL
+                 THEN ST_SetSRID(ST_MakePoint($9::float, $10::float), 4326)
                  ELSE NULL END,
-            $9::jsonb)
+            $11::jsonb,
+            $12)
          RETURNING id_solicitud, numero_solicitud`,
         [
+          requestTypeId,
           dto.clientId,
+          internalUserId,
           dto.personType,
           dto.connectionType,
           dto.propertyUse,
@@ -349,6 +351,7 @@ export class RequestPostgreSQLPersistence implements InterfaceConnectionRequestR
           dto.longitude ?? null,
           dto.latitude ?? null,
           JSON.stringify(dto.additionalInfo ?? {}),
+          dto.acometidaId ?? null,
         ],
       );
       const solicitudId = solicitudRows[0].id_solicitud;
@@ -361,7 +364,7 @@ export class RequestPostgreSQLPersistence implements InterfaceConnectionRequestR
          FROM public.empleados e
          INNER JOIN public.usuarios u ON u.usuario_id = e.usuario_id
          WHERE e.usuario_id = $1
-           AND e.cargo_id = 14
+           AND e.cargo_id IN (12, 14, 18, 19, 23)
            AND e.estado_empleado_id = 1
            AND u.activo = TRUE
          LIMIT 1`,
@@ -377,12 +380,12 @@ export class RequestPostgreSQLPersistence implements InterfaceConnectionRequestR
           `SELECT e.usuario_id
            FROM public.empleados e
            INNER JOIN public.usuarios u ON u.usuario_id = e.usuario_id
-           WHERE e.cargo_id = 14
+           WHERE e.cargo_id IN (12, 14, 18, 19, 23)
              AND e.estado_empleado_id = 1
              AND u.activo = TRUE
            ORDER BY (
              SELECT COUNT(*)
-             FROM acometidas.solicitud s
+             FROM tramites.solicitud s
              WHERE s.id_analista = e.usuario_id
                AND s.estado NOT IN ('SUMINISTRO_ACTIVO', 'ANULADA', 'RECHAZADA_TECNICA')
                AND s.is_deleted = FALSE
@@ -394,13 +397,19 @@ export class RequestPostgreSQLPersistence implements InterfaceConnectionRequestR
         );
         analistaId = analistaRows[0]?.usuario_id ?? null;
 
-        // Si no hay analistas activos disponibles, continúa con null (pendiente de asignación).
+        // Si aún no hay analista, asignar el primer usuario analista o admin activo
+        if (!analistaId) {
+          const fallbackRows = await client.query<{ usuario_id: string }>(
+            `SELECT usuario_id FROM public.usuarios WHERE activo = TRUE ORDER BY created_at ASC LIMIT 1`,
+          );
+          analistaId = fallbackRows[0]?.usuario_id ?? null;
+        }
       }
 
       // PASO 3: Asignar el analista a la solicitud (misma transacción — atómico)
       if (analistaId) {
         await client.query(
-          `UPDATE acometidas.solicitud SET id_analista = $1 WHERE id_solicitud = $2`,
+          `UPDATE tramites.solicitud SET id_analista = $1 WHERE id_solicitud = $2`,
           [analistaId, solicitudId],
         );
       }
@@ -409,9 +418,9 @@ export class RequestPostgreSQLPersistence implements InterfaceConnectionRequestR
       for (const doc of dto.documents ?? []) {
         // Si viene fileUrl ya no se vuelve a guardar: solo se registra la referencia
         const stored = await this.uploadFileService.uploadDocument({
-          fileBase64: (doc as any).fileBase64,
-          fileUrl: (doc as any).fileUrl,
-          hashSha256: (doc as any).hashSha256,
+          fileBase64: doc.fileBase64,
+          fileUrl: doc.fileUrl,
+          hashSha256: doc.hashSha256,
           originalName: doc.originalName,
           mimeType: doc.mimeType,
           sizeInBytes: doc.sizeInBytes,
@@ -439,7 +448,7 @@ export class RequestPostgreSQLPersistence implements InterfaceConnectionRequestR
       // PASO 5: Transición DRAFT → DOCS_SUBMITTED
       // p_id_usuario espera UUID del usuario autenticado, NO el clientId (cédula)
       await client.query(
-        `SELECT acometidas.fn_cambiar_estado_solicitud($1, $2, $3, $4)`,
+        `SELECT tramites.fn_cambiar_estado_solicitud($1, $2, $3, $4)`,
         [
           solicitudId,
           'DOCS_SUBMITTED',
@@ -464,9 +473,9 @@ export class RequestPostgreSQLPersistence implements InterfaceConnectionRequestR
       for (const doc of dto.documents ?? []) {
         // Si viene fileUrl ya no se vuelve a guardar: solo se registra la referencia
         const stored = await this.uploadFileService.uploadDocument({
-          fileBase64: (doc as any).fileBase64,
-          fileUrl: (doc as any).fileUrl,
-          hashSha256: (doc as any).hashSha256,
+          fileBase64: doc.fileBase64,
+          fileUrl: doc.fileUrl,
+          hashSha256: doc.hashSha256,
           originalName: doc.originalName,
           mimeType: doc.mimeType,
           sizeInBytes: doc.sizeInBytes,
@@ -497,7 +506,7 @@ export class RequestPostgreSQLPersistence implements InterfaceConnectionRequestR
 
       // 2. Transición DOCS_REJECTED → DOCS_SUBMITTED (vuelve a revisión)
       await client.query(
-        `SELECT acometidas.fn_cambiar_estado_solicitud($1, $2, $3, $4)`,
+        `SELECT tramites.fn_cambiar_estado_solicitud($1, $2, $3, $4)`,
         [
           dto.solicitudId,
           'DOCS_SUBMITTED',
@@ -517,6 +526,7 @@ export class RequestPostgreSQLPersistence implements InterfaceConnectionRequestR
       `
         SELECT
             s.id_solicitud AS solicitud_id,
+            s.numero_solicitud AS solicitud_numero,
             s.estado,
             s.tipo_persona,
             s.tipo_acometida,
@@ -533,13 +543,19 @@ export class RequestPostgreSQLPersistence implements InterfaceConnectionRequestR
             concat(emp.nombres, ' ', emp.apellidos) AS analista_nombre,
 
             -- Documentos como JSON array
-            COALESCE(json_agg(DISTINCT jsonb_build_object(
-                'id', d.id_documento,
-                'tipodocumento', d.id_tipo_documento,
-                'url', d.url_archivo,
-                'estadoValidacion', d.estado_validacion,
-                'observacion', d.observacion
-            )) FILTER (WHERE d.id_documento IS NOT NULL), '[]') AS documentos,
+            COALESCE(
+                (SELECT json_agg(jsonb_build_object(
+                    'id', d.id_documento,
+                    'tipodocumento', d.id_tipo_documento,
+                    'url', d.url_archivo,
+                    'estadoValidacion', d.estado_validacion,
+                    'observacion', d.observacion
+                ))
+                 FROM acometidas.documento_adjunto d
+                 WHERE d.id_solicitud = s.id_solicitud AND d.is_deleted = FALSE
+                ),
+                '[]'
+            ) AS documentos,
 
             -- Factura
             f.id_factura,
@@ -582,22 +598,20 @@ export class RequestPostgreSQLPersistence implements InterfaceConnectionRequestR
                   'comentario',     h.comentario
               ) ORDER BY h.fecha_cambio
            )
-           FROM acometidas.historial_estado h
-           JOIN acometidas.cat_estado_solicitud ces2 ON ces2.codigo = h.estado_nuevo
+           FROM tramites.solicitud_historial h
+           JOIN tramites.cat_estado_solicitud ces2 ON ces2.codigo = h.estado_nuevo
            WHERE h.id_solicitud = s.id_solicitud
           ) AS historial
-        FROM acometidas.solicitud s
+        FROM tramites.solicitud s
         LEFT JOIN public.usuarios a ON a.usuario_id = s.id_analista
         LEFT JOIN empleados emp ON a.usuario_id = emp.usuario_id
-        LEFT JOIN acometidas.documento_adjunto d ON d.id_solicitud = s.id_solicitud AND d.is_deleted = FALSE
         LEFT JOIN acometidas.factura_inspeccion f ON f.id_solicitud = s.id_solicitud
         LEFT JOIN acometidas.informe_inspeccion i ON i.id_solicitud = s.id_solicitud AND i.is_deleted = FALSE
         LEFT JOIN acometidas.contrato_servicio c ON c.id_solicitud = s.id_solicitud AND c.is_deleted = FALSE
         LEFT JOIN acometidas.registro_catastral r ON r.id_solicitud = s.id_solicitud AND r.is_deleted = FALSE
 
         WHERE s.id_solicitud = $1
-          AND s.is_deleted = FALSE
-            GROUP BY s.id_solicitud, a.username, f.id_factura, i.id_informe, c.id_contrato, r.id_registro, analista_nombre;
+          AND s.is_deleted = FALSE;
       `,
       [solicitudId],
     );
@@ -633,13 +647,16 @@ export class RequestPostgreSQLPersistence implements InterfaceConnectionRequestR
 
             -- Documentos agrupados como JSON array
             COALESCE(
-                json_agg(DISTINCT jsonb_build_object(
+                (SELECT json_agg(jsonb_build_object(
                     'id', d.id_documento,
                     'tipodocumento', d.id_tipo_documento,
                     'url', d.url_archivo,
                     'estadoValidacion', d.estado_validacion,
                     'observacion', d.observacion
-                )) FILTER (WHERE d.id_documento IS NOT NULL),
+                ))
+                 FROM acometidas.documento_adjunto d
+                 WHERE d.id_solicitud = s.id_solicitud AND d.is_deleted = FALSE
+                ),
                 '[]'
             ) AS documentos,
 
@@ -723,17 +740,14 @@ export class RequestPostgreSQLPersistence implements InterfaceConnectionRequestR
                     'comentario',     h.comentario
                 ) ORDER BY h.fecha_cambio
              )
-             FROM acometidas.historial_estado h
-             JOIN acometidas.cat_estado_solicitud ces2 ON ces2.codigo = h.estado_nuevo
+             FROM tramites.solicitud_historial h
+             JOIN tramites.cat_estado_solicitud ces2 ON ces2.codigo = h.estado_nuevo
              WHERE h.id_solicitud = s.id_solicitud
             ) AS historial
 
-        FROM acometidas.solicitud s
+        FROM tramites.solicitud s
         LEFT JOIN public.usuarios a ON a.usuario_id = s.id_analista
         LEFT JOIN empleados emp ON a.usuario_id = emp.usuario_id
-        LEFT JOIN acometidas.documento_adjunto d
-            ON d.id_solicitud = s.id_solicitud
-           AND d.is_deleted = FALSE
         LEFT JOIN acometidas.factura_inspeccion f
             ON f.id_solicitud = s.id_solicitud
         LEFT JOIN acometidas.informe_inspeccion i
@@ -751,18 +765,7 @@ export class RequestPostgreSQLPersistence implements InterfaceConnectionRequestR
         LEFT JOIN cliente_contacto cc ON cc.cliente_id = cu.cliente_id
 
         WHERE (s.numero_solicitud::text = $1 OR s.id_solicitud::text = $1)
-          AND s.is_deleted = FALSE
-
-        GROUP BY
-            s.id_solicitud,
-            a.username,
-            f.id_factura,
-            i.id_informe,
-            c.id_contrato,
-            r.id_registro,
-            analista_nombre,
-            person,
-            company;`,
+          AND s.is_deleted = FALSE;`,
         [requestNumberOrId],
       );
 
@@ -779,13 +782,15 @@ export class RequestPostgreSQLPersistence implements InterfaceConnectionRequestR
       `SELECT
           h.estado_anterior, h.estado_nuevo, h.comentario,
           h.fecha_cambio, u.username AS realizado_por
-        FROM acometidas.historial_estado h
+        FROM tramites.solicitud_historial h
         LEFT JOIN public.usuarios u ON u.usuario_id = h.id_usuario_accion
         WHERE h.id_solicitud = $1
         ORDER BY h.fecha_cambio ASC`,
       [solicitudId],
     );
-    return result.map(RequestAdapter.toHistorialEstadoResponseFromSqlResult);
+    return result.map((row) =>
+      RequestAdapter.toHistorialEstadoResponseFromSqlResult(row),
+    );
   }
 
   async getExpedientesByClienteId(
@@ -816,13 +821,16 @@ export class RequestPostgreSQLPersistence implements InterfaceConnectionRequestR
             
             -- Documentos agrupados como JSON array
             COALESCE(
-                json_agg(DISTINCT jsonb_build_object(
+                (SELECT json_agg(jsonb_build_object(
                     'id', d.id_documento,
                     'tipodocumento', d.id_tipo_documento,
                     'url', d.url_archivo,
                     'estadoValidacion', d.estado_validacion,
                     'observacion', d.observacion
-                )) FILTER (WHERE d.id_documento IS NOT NULL), 
+                ))
+                 FROM acometidas.documento_adjunto d
+                 WHERE d.id_solicitud = s.id_solicitud AND d.is_deleted = FALSE
+                ), 
                 '[]'
             ) AS documentos,
             
@@ -867,18 +875,15 @@ export class RequestPostgreSQLPersistence implements InterfaceConnectionRequestR
                   'comentario',     h.comentario
               ) ORDER BY h.fecha_cambio
            )
-           FROM acometidas.historial_estado h
-           JOIN acometidas.cat_estado_solicitud ces2 ON ces2.codigo = h.estado_nuevo
+           FROM tramites.solicitud_historial h
+           JOIN tramites.cat_estado_solicitud ces2 ON ces2.codigo = h.estado_nuevo
            WHERE h.id_solicitud = s.id_solicitud
           )                                                       AS historial
             
-        FROM acometidas.solicitud s
+        FROM tramites.solicitud s
         LEFT JOIN public.usuarios a 
             ON a.usuario_id = s.id_analista
         LEFT JOIN empleados emp ON a.usuario_id = emp.usuario_id
-        LEFT JOIN acometidas.documento_adjunto d 
-            ON d.id_solicitud = s.id_solicitud 
-          AND d.is_deleted = FALSE
         LEFT JOIN acometidas.factura_inspeccion f 
             ON f.id_solicitud = s.id_solicitud
         LEFT JOIN acometidas.informe_inspeccion i 
@@ -894,21 +899,14 @@ export class RequestPostgreSQLPersistence implements InterfaceConnectionRequestR
             ON cu.cliente_id = s.id_cliente
             
         WHERE (s.id_cliente = $1 OR cu.cliente_usuario_id::text = $1)
-          AND s.is_deleted = FALSE
-          
-        GROUP BY 
-            s.id_solicitud, 
-            a.username, 
-            analista_nombre,
-            f.id_factura, 
-            i.id_informe, 
-            c.id_contrato, 
-            r.id_registro;
+          AND s.is_deleted = FALSE;
       `,
       [clienteId],
     );
     if (result.length === 0) return [];
-    return result.map(RequestAdapter.toExpedienteResponseFromSqlResult);
+    return result.map((row) =>
+      RequestAdapter.toExpedienteResponseFromSqlResult(row),
+    );
   }
 
   async getExpedientesByAnalistaId(
@@ -939,13 +937,16 @@ export class RequestPostgreSQLPersistence implements InterfaceConnectionRequestR
             
             -- Documentos agrupados como JSON array
             COALESCE(
-                json_agg(DISTINCT jsonb_build_object(
+                (SELECT json_agg(jsonb_build_object(
                     'id', d.id_documento,
                     'tipodocumento', d.id_tipo_documento,
                     'url', d.url_archivo,
                     'estadoValidacion', d.estado_validacion,
                     'observacion', d.observacion
-                )) FILTER (WHERE d.id_documento IS NOT NULL), 
+                ))
+                 FROM acometidas.documento_adjunto d
+                 WHERE d.id_solicitud = s.id_solicitud AND d.is_deleted = FALSE
+                ), 
                 '[]'
             ) AS documentos,
             
@@ -990,18 +991,15 @@ export class RequestPostgreSQLPersistence implements InterfaceConnectionRequestR
                   'comentario',     h.comentario
               ) ORDER BY h.fecha_cambio
            )
-           FROM acometidas.historial_estado h
-           JOIN acometidas.cat_estado_solicitud ces2 ON ces2.codigo = h.estado_nuevo
+           FROM tramites.solicitud_historial h
+           JOIN tramites.cat_estado_solicitud ces2 ON ces2.codigo = h.estado_nuevo
            WHERE h.id_solicitud = s.id_solicitud
           )                                                       AS historial
             
-        FROM acometidas.solicitud s
+        FROM tramites.solicitud s
         LEFT JOIN public.usuarios a 
             ON a.usuario_id = s.id_analista
         LEFT JOIN empleados emp ON a.usuario_id = emp.usuario_id
-        LEFT JOIN acometidas.documento_adjunto d 
-            ON d.id_solicitud = s.id_solicitud 
-          AND d.is_deleted = FALSE
         LEFT JOIN acometidas.factura_inspeccion f 
             ON f.id_solicitud = s.id_solicitud
         LEFT JOIN acometidas.informe_inspeccion i 
@@ -1017,21 +1015,14 @@ export class RequestPostgreSQLPersistence implements InterfaceConnectionRequestR
             ON cu.cliente_id = s.id_cliente
             
         WHERE (s.id_analista::text = $1 OR a.usuario_id::text = $1)
-          AND s.is_deleted = FALSE
-          
-        GROUP BY 
-            s.id_solicitud, 
-            a.username,
-            analista_nombre, 
-            f.id_factura, 
-            i.id_informe, 
-            c.id_contrato, 
-            r.id_registro;
+          AND s.is_deleted = FALSE;
       `,
       [analistaId],
     );
     if (result.length === 0) return [];
-    return result.map(RequestAdapter.toExpedienteResponseFromSqlResult);
+    return result.map((row) =>
+      RequestAdapter.toExpedienteResponseFromSqlResult(row),
+    );
   }
 
   /**
@@ -1065,13 +1056,16 @@ export class RequestPostgreSQLPersistence implements InterfaceConnectionRequestR
             
             -- Documentos agrupados como JSON array
             COALESCE(
-                json_agg(DISTINCT jsonb_build_object(
+                (SELECT json_agg(jsonb_build_object(
                     'id', d.id_documento,
                     'tipodocumento', d.id_tipo_documento,
                     'url', d.url_archivo,
                     'estadoValidacion', d.estado_validacion,
                     'observacion', d.observacion
-                )) FILTER (WHERE d.id_documento IS NOT NULL), 
+                ))
+                 FROM acometidas.documento_adjunto d
+                 WHERE d.id_solicitud = s.id_solicitud AND d.is_deleted = FALSE
+                ), 
                 '[]'
             ) AS documentos,
             
@@ -1116,18 +1110,15 @@ export class RequestPostgreSQLPersistence implements InterfaceConnectionRequestR
                   'comentario',     h.comentario
               ) ORDER BY h.fecha_cambio
            )
-           FROM acometidas.historial_estado h
-           JOIN acometidas.cat_estado_solicitud ces2 ON ces2.codigo = h.estado_nuevo
+           FROM tramites.solicitud_historial h
+           JOIN tramites.cat_estado_solicitud ces2 ON ces2.codigo = h.estado_nuevo
            WHERE h.id_solicitud = s.id_solicitud
           )                                                       AS historial
             
-        FROM acometidas.solicitud s
+        FROM tramites.solicitud s
         LEFT JOIN public.usuarios a 
             ON a.usuario_id = s.id_analista
         LEFT JOIN empleados emp ON a.usuario_id = emp.usuario_id
-        LEFT JOIN acometidas.documento_adjunto d 
-            ON d.id_solicitud = s.id_solicitud 
-          AND d.is_deleted = FALSE
         LEFT JOIN acometidas.factura_inspeccion f 
             ON f.id_solicitud = s.id_solicitud
         LEFT JOIN acometidas.informe_inspeccion i 
@@ -1142,21 +1133,14 @@ export class RequestPostgreSQLPersistence implements InterfaceConnectionRequestR
         LEFT JOIN public.cliente_usuario cu 
             ON cu.cliente_id = s.id_cliente
             
-        WHERE s.is_deleted = FALSE
-          
-        GROUP BY 
-            s.id_solicitud, 
-            a.username,
-            analista_nombre, 
-            f.id_factura, 
-            i.id_informe, 
-            c.id_contrato, 
-            r.id_registro;
+        WHERE s.is_deleted = FALSE;
       `,
       [],
     );
     if (result.length === 0) return [];
-    return result.map(RequestAdapter.toExpedienteResponseFromSqlResult);
+    return result.map((row) =>
+      RequestAdapter.toExpedienteResponseFromSqlResult(row),
+    );
   }
 
   async getDashboardKpis(): Promise<DashboardKpisResponse> {
@@ -1175,7 +1159,7 @@ export class RequestPostgreSQLPersistence implements InterfaceConnectionRequestR
           COUNT(*) FILTER (WHERE estado IN ('DOCS_REJECTED','RECHAZADA_TECNICA','ANULADA') AND is_deleted = FALSE) AS rechazadas,
           ROUND(AVG(EXTRACT(DAY FROM (updated_at - created_at)))
             FILTER (WHERE estado = 'SUMINISTRO_ACTIVO'), 1) AS promedio_dias_proceso
-        FROM acometidas.solicitud`,
+        FROM tramites.solicitud`,
       [],
     );
     return RequestAdapter.toDashboardKpisResponseFromSqlResult(result[0]);
@@ -1203,7 +1187,7 @@ export class RequestPostgreSQLPersistence implements InterfaceConnectionRequestR
           ROUND(AVG(EXTRACT(DAY FROM (s.updated_at - s.created_at)))
             FILTER (WHERE s.estado = 'SUMINISTRO_ACTIVO'), 1) AS promedio_dias_proceso
 
-        FROM acometidas.solicitud s
+        FROM tramites.solicitud s
         INNER JOIN cliente_usuario cu ON cu.cliente_id = s.id_cliente
         WHERE cu.cliente_usuario_id::text = $1 AND s.is_deleted = FALSE;
       `,
@@ -1227,7 +1211,7 @@ export class RequestPostgreSQLPersistence implements InterfaceConnectionRequestR
           ot.fecha_creacion, ot.fecha_asignacion, ot.fecha_completada,
           u.username AS tecnico_asignado,
           concat(e.nombres, ' ', e.apellidos) AS tecnico_nombre
-        FROM acometidas.solicitud_orden_trabajo sot
+        FROM tramites.solicitud_orden_trabajo sot
         JOIN work_orders.orden_trabajo ot ON ot.id_orden_trabajo = sot.id_orden_trabajo
         JOIN work_orders.cat_estado_orden eot ON eot.codigo = ot.estado
         JOIN work_orders.prioridad_orden_trabajo pot ON pot.id_prioridad = ot.id_prioridad
@@ -1237,8 +1221,8 @@ export class RequestPostgreSQLPersistence implements InterfaceConnectionRequestR
         ORDER BY ot.fecha_creacion ASC`,
         [solicitudId],
       );
-    return result.map(
-      RequestAdapter.toSolicitudOrdenTrabajoResponseFromSqlResult,
+    return result.map((row) =>
+      RequestAdapter.toSolicitudOrdenTrabajoResponseFromSqlResult(row),
     );
   }
 
@@ -1308,11 +1292,11 @@ export class RequestPostgreSQLPersistence implements InterfaceConnectionRequestR
 
           -- Último movimiento
           (SELECT h.fecha_cambio
-           FROM acometidas.historial_estado h
+           FROM tramites.solicitud_historial h
            WHERE h.id_solicitud = s.id_solicitud
            ORDER BY h.fecha_cambio DESC LIMIT 1)                 AS ultimo_movimiento,
           (SELECT h.comentario
-           FROM acometidas.historial_estado h
+           FROM tramites.solicitud_historial h
            WHERE h.id_solicitud = s.id_solicitud
            ORDER BY h.fecha_cambio DESC LIMIT 1)                 AS ultimo_comentario,
 
@@ -1371,21 +1355,21 @@ export class RequestPostgreSQLPersistence implements InterfaceConnectionRequestR
                   'comentario',     h.comentario
               ) ORDER BY h.fecha_cambio
            )
-           FROM acometidas.historial_estado h
-           JOIN acometidas.cat_estado_solicitud ces2 ON ces2.codigo = h.estado_nuevo
+           FROM tramites.solicitud_historial h
+           JOIN tramites.cat_estado_solicitud ces2 ON ces2.codigo = h.estado_nuevo
            WHERE h.id_solicitud = s.id_solicitud
           )                                                       AS historial,
 
           s.created_at,
           s.updated_at
 
-      FROM acometidas.solicitud s
-      JOIN acometidas.cat_estado_solicitud  ces ON ces.codigo = s.estado
+      FROM tramites.solicitud s
+      JOIN tramites.cat_estado_solicitud  ces ON ces.codigo = s.estado
       LEFT JOIN public.usuarios             u   ON u.usuario_id   = s.id_analista
       LEFT JOIN empleados                   emp   ON u.usuario_id   = emp.usuario_id
       LEFT JOIN acometidas.factura_inspeccion fi ON fi.id_solicitud = s.id_solicitud
       -- Informe: via orden de trabajo tipo INSPECCION
-      LEFT JOIN acometidas.solicitud_orden_trabajo sot
+      LEFT JOIN tramites.solicitud_orden_trabajo sot
              ON sot.id_solicitud = s.id_solicitud
             AND sot.tipo_orden   = 'INSPECCION'
       LEFT JOIN acometidas.informe_inspeccion ii
@@ -1452,11 +1436,11 @@ export class RequestPostgreSQLPersistence implements InterfaceConnectionRequestR
 
           -- Último movimiento
           (SELECT h.fecha_cambio
-           FROM acometidas.historial_estado h
+           FROM tramites.solicitud_historial h
            WHERE h.id_solicitud = s.id_solicitud
            ORDER BY h.fecha_cambio DESC LIMIT 1)                 AS ultimo_movimiento,
           (SELECT h.comentario
-           FROM acometidas.historial_estado h
+           FROM tramites.solicitud_historial h
            WHERE h.id_solicitud = s.id_solicitud
            ORDER BY h.fecha_cambio DESC LIMIT 1)                 AS ultimo_comentario,
 
@@ -1515,21 +1499,21 @@ export class RequestPostgreSQLPersistence implements InterfaceConnectionRequestR
                   'comentario',     h.comentario
               ) ORDER BY h.fecha_cambio
            )
-           FROM acometidas.historial_estado h
-           JOIN acometidas.cat_estado_solicitud ces2 ON ces2.codigo = h.estado_nuevo
+           FROM tramites.solicitud_historial h
+           JOIN tramites.cat_estado_solicitud ces2 ON ces2.codigo = h.estado_nuevo
            WHERE h.id_solicitud = s.id_solicitud
           )                                                       AS historial,
 
           s.created_at,
           s.updated_at
 
-      FROM acometidas.solicitud s
-      JOIN acometidas.cat_estado_solicitud  ces ON ces.codigo = s.estado
+      FROM tramites.solicitud s
+      JOIN tramites.cat_estado_solicitud  ces ON ces.codigo = s.estado
       LEFT JOIN public.usuarios             u   ON u.usuario_id   = s.id_analista
       LEFT JOIN empleados                   emp   ON u.usuario_id   = emp.usuario_id
       LEFT JOIN acometidas.factura_inspeccion fi ON fi.id_solicitud = s.id_solicitud
       -- Informe: via orden de trabajo tipo INSPECCION
-      LEFT JOIN acometidas.solicitud_orden_trabajo sot
+      LEFT JOIN tramites.solicitud_orden_trabajo sot
              ON sot.id_solicitud = s.id_solicitud
             AND sot.tipo_orden   = 'INSPECCION'
       LEFT JOIN acometidas.informe_inspeccion ii
@@ -1594,11 +1578,11 @@ export class RequestPostgreSQLPersistence implements InterfaceConnectionRequestR
 
           -- Último movimiento
           (SELECT h.fecha_cambio
-           FROM acometidas.historial_estado h
+           FROM tramites.solicitud_historial h
            WHERE h.id_solicitud = s.id_solicitud
            ORDER BY h.fecha_cambio DESC LIMIT 1)                 AS ultimo_movimiento,
           (SELECT h.comentario
-           FROM acometidas.historial_estado h
+           FROM tramites.solicitud_historial h
            WHERE h.id_solicitud = s.id_solicitud
            ORDER BY h.fecha_cambio DESC LIMIT 1)                 AS ultimo_comentario,
 
@@ -1657,21 +1641,21 @@ export class RequestPostgreSQLPersistence implements InterfaceConnectionRequestR
                   'comentario',     h.comentario
               ) ORDER BY h.fecha_cambio
            )
-           FROM acometidas.historial_estado h
-           JOIN acometidas.cat_estado_solicitud ces2 ON ces2.codigo = h.estado_nuevo
+           FROM tramites.solicitud_historial h
+           JOIN tramites.cat_estado_solicitud ces2 ON ces2.codigo = h.estado_nuevo
            WHERE h.id_solicitud = s.id_solicitud
           )                                                       AS historial,
 
           s.created_at,
           s.updated_at
 
-      FROM acometidas.solicitud s
-      JOIN acometidas.cat_estado_solicitud  ces ON ces.codigo = s.estado
+      FROM tramites.solicitud s
+      JOIN tramites.cat_estado_solicitud  ces ON ces.codigo = s.estado
       LEFT JOIN public.usuarios             u   ON u.usuario_id   = s.id_analista
       LEFT JOIN empleados                   emp   ON u.usuario_id   = emp.usuario_id
       LEFT JOIN acometidas.factura_inspeccion fi ON fi.id_solicitud = s.id_solicitud
       -- Informe: via orden de trabajo tipo INSPECCION
-      LEFT JOIN acometidas.solicitud_orden_trabajo sot
+      LEFT JOIN tramites.solicitud_orden_trabajo sot
              ON sot.id_solicitud = s.id_solicitud
             AND sot.tipo_orden   = 'INSPECCION'
       LEFT JOIN acometidas.informe_inspeccion ii
@@ -1736,11 +1720,11 @@ export class RequestPostgreSQLPersistence implements InterfaceConnectionRequestR
 
           -- Último movimiento
           (SELECT h.fecha_cambio
-           FROM acometidas.historial_estado h
+           FROM tramites.solicitud_historial h
            WHERE h.id_solicitud = s.id_solicitud
            ORDER BY h.fecha_cambio DESC LIMIT 1)                 AS ultimo_movimiento,
           (SELECT h.comentario
-           FROM acometidas.historial_estado h
+           FROM tramites.solicitud_historial h
            WHERE h.id_solicitud = s.id_solicitud
            ORDER BY h.fecha_cambio DESC LIMIT 1)                 AS ultimo_comentario,
 
@@ -1799,21 +1783,21 @@ export class RequestPostgreSQLPersistence implements InterfaceConnectionRequestR
                   'comentario',     h.comentario
               ) ORDER BY h.fecha_cambio
            )
-           FROM acometidas.historial_estado h
-           JOIN acometidas.cat_estado_solicitud ces2 ON ces2.codigo = h.estado_nuevo
+           FROM tramites.solicitud_historial h
+           JOIN tramites.cat_estado_solicitud ces2 ON ces2.codigo = h.estado_nuevo
            WHERE h.id_solicitud = s.id_solicitud
           )                                                       AS historial,
 
           s.created_at,
           s.updated_at
 
-      FROM acometidas.solicitud s
-      JOIN acometidas.cat_estado_solicitud  ces ON ces.codigo = s.estado
+      FROM tramites.solicitud s
+      JOIN tramites.cat_estado_solicitud  ces ON ces.codigo = s.estado
       LEFT JOIN public.usuarios             u   ON u.usuario_id   = s.id_analista
       LEFT JOIN empleados                   emp   ON u.usuario_id   = emp.usuario_id
       LEFT JOIN acometidas.factura_inspeccion fi ON fi.id_solicitud = s.id_solicitud
       -- Informe: via orden de trabajo tipo INSPECCION
-      LEFT JOIN acometidas.solicitud_orden_trabajo sot
+      LEFT JOIN tramites.solicitud_orden_trabajo sot
              ON sot.id_solicitud = s.id_solicitud
             AND sot.tipo_orden   = 'INSPECCION'
       LEFT JOIN acometidas.informe_inspeccion ii

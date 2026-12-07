@@ -1,7 +1,16 @@
 import { InstallationReportResponse } from '../schemas/dto/response/installation-response';
 import { InstallationReportModel } from '../schemas/models/InstallationReportModel';
 
+export interface WorkOrderRequestContext {
+  readonly solicitudId: string;
+  readonly connectionType: string | null;
+}
+
 export interface InterfaceInstallationReportRepository {
+  resolveWorkOrderContext(
+    workOrderId: string,
+  ): Promise<WorkOrderRequestContext | null>;
+
   createInstallationReport(
     report: InstallationReportModel,
   ): Promise<InstallationReportModel | null>;
@@ -23,9 +32,14 @@ export interface InterfaceInstallationReportRepository {
     comment: string,
   ): Promise<void>;
 
-  closeWorkOrder(workOrderId: string, completedStatus: string, userId: string): Promise<void>;
+  closeWorkOrder(
+    workOrderId: string,
+    completedStatus: string,
+    userId: string,
+  ): Promise<void>;
 
   getClientIdBySolicitud(solicitudId: string): Promise<string | null>;
+
   getWorkOrderInstallationDetailByOrderCodeOrRequestNumber(
     orderCodeOrRequestNumber: string,
   ): Promise<InstallationReportResponse | null>;

@@ -1,7 +1,7 @@
 export interface InterfaceInspectionOrderRepository {
   /**
    * Crea la orden de trabajo de inspección en work_orders y la vincula
-   * con la solicitud en acometidas.solicitud_orden_trabajo.
+   * con la solicitud en tramites.solicitud_orden_trabajo.
    */
   issueInspectionOrder(
     solicitudId: string,

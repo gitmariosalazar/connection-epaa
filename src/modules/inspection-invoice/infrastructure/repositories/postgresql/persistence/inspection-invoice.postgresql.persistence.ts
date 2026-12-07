@@ -16,8 +16,8 @@ export class InspectionInvoicePostgreSqlPersistence implements InterfaceInspecti
     try {
       const query = `
       INSERT INTO acometidas.factura_inspeccion (  
-          id_solicitud, numero_factura, id_concepto, monto, fecha_vencimiento  
-      ) VALUES ($1, $2, $3, $4, $5) RETURNING
+          id_solicitud, numero_factura, id_concepto, monto, fecha_vencimiento, id_cajero  
+      ) VALUES ($1, $2, $3, $4, $5, $6) RETURNING
         id_factura AS invoice_id,
         id_solicitud AS request_id,
         numero_factura AS invoice_number,
@@ -40,6 +40,7 @@ export class InspectionInvoicePostgreSqlPersistence implements InterfaceInspecti
         inspectionInvoice.conceptId,
         inspectionInvoice.amount,
         inspectionInvoice.expirationDate,
+        inspectionInvoice.collectorId ?? null,
       ];
       const result =
         await this.databaseService.query<InspectionInvoiceSqlResult>(
@@ -245,10 +246,13 @@ export class InspectionInvoicePostgreSqlPersistence implements InterfaceInspecti
   }
 
   async getClientIdBySolicitud(solicitudId: string): Promise<string | null> {
-    const result = await this.databaseService.query<{ id_cliente: string }>(
-      `SELECT id_cliente FROM acometidas.solicitud WHERE id_solicitud = $1`,
+    const result = await this.databaseService.query<{ user_id: string }>(
+      `SELECT COALESCE(cu.cliente_usuario_id::text, s.id_usuario::text, s.id_cliente) AS user_id
+       FROM tramites.solicitud s
+       LEFT JOIN public.cliente_usuario cu ON cu.cliente_id = s.id_cliente AND cu.deleted_at IS NULL
+       WHERE s.id_solicitud = $1`,
       [solicitudId],
     );
-    return result.length > 0 ? result[0].id_cliente : null;
+    return result.length > 0 ? result[0].user_id : null;
   }
 }

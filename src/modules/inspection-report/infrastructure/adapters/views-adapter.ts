@@ -1,17 +1,44 @@
 import {
+  InspectionServiceType,
+  isInspectionServiceType,
+  isRoadSurfaceType,
+  isSewerCollectorMaterial,
+  isSewerSystemType,
+  isWaterMainMaterial,
+  RoadSurfaceType,
+  SewerCollectorMaterial,
+  SewerSystemType,
+  WaterMainMaterial,
+} from '../../domain/enums/inspection-report.enums';
+import {
   GeoPointResponse,
   InspectionReportResponse,
   RequestDetailResponse,
+  SewerInspectionDetailViewResponse,
+  WaterInspectionDetailViewResponse,
   WorkOrderDetailResponse,
 } from '../../domain/schemas/dto/response/inspection-response';
 import {
   GeoJsonPoint,
+  SqlNumericValue,
   SqlViewInspectionReport,
   SqlViewRequestDetail,
+  SqlViewSewerInspectionDetailJson,
+  SqlViewWaterInspectionDetailJson,
   SqlViewWorkOrderDetail,
 } from '../interfaces/sql/sql-result';
 
 export class WorkOrderViewInspectionAdapter {
+  private static toNullableNumber(value: SqlNumericValue): number | null {
+    if (value === null || value === undefined || value === '') return null;
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+
+  private static toNumber(value: SqlNumericValue, fallback = 0): number {
+    return WorkOrderViewInspectionAdapter.toNullableNumber(value) ?? fallback;
+  }
+
   private static mapGeoJsonToPoint(
     geom: GeoJsonPoint | null,
   ): GeoPointResponse | null {
@@ -19,6 +46,50 @@ export class WorkOrderViewInspectionAdapter {
     return {
       longitude: geom.coordinates[0],
       latitude: geom.coordinates[1], // Note: GeoJSON is [longitude, latitude]
+    };
+  }
+
+  private static mapWaterDetail(
+    raw: SqlViewWaterInspectionDetailJson | null | undefined,
+  ): WaterInspectionDetailViewResponse | null {
+    if (!raw) return null;
+    const waterMainMaterial: WaterMainMaterial | null =
+      raw.water_main_material && isWaterMainMaterial(raw.water_main_material)
+        ? raw.water_main_material
+        : null;
+
+    return {
+      connectionDiameter: raw.connection_diameter,
+      waterMainMaterial,
+      estimatedPressurePsi: WorkOrderViewInspectionAdapter.toNullableNumber(
+        raw.estimated_pressure_psi,
+      ),
+    };
+  }
+
+  private static mapSewerDetail(
+    raw: SqlViewSewerInspectionDetailJson | null | undefined,
+  ): SewerInspectionDetailViewResponse | null {
+    if (!raw) return null;
+    const systemType: SewerSystemType = isSewerSystemType(raw.system_type)
+      ? raw.system_type
+      : SewerSystemType.SANITARIO;
+    const collectorMainMaterial: SewerCollectorMaterial | null =
+      raw.collector_main_material &&
+      isSewerCollectorMaterial(raw.collector_main_material)
+        ? raw.collector_main_material
+        : null;
+
+    return {
+      systemType,
+      pipeDiameter: raw.pipe_diameter,
+      collectorDepthMeters: WorkOrderViewInspectionAdapter.toNumber(
+        raw.collector_depth_m,
+        0,
+      ),
+      gravityDischarge: Boolean(raw.gravity_discharge),
+      requiresInspectionBox: Boolean(raw.requires_inspection_box),
+      collectorMainMaterial,
     };
   }
 
@@ -103,17 +174,47 @@ export class WorkOrderViewInspectionAdapter {
   public static mapInspectionViewToResponse(
     raw: SqlViewInspectionReport,
   ): InspectionReportResponse {
+    const serviceType: InspectionServiceType =
+      raw.service_type && isInspectionServiceType(raw.service_type)
+        ? raw.service_type
+        : InspectionServiceType.AGUA_POTABLE;
+    const roadSurfaceType: RoadSurfaceType =
+      raw.road_surface_type && isRoadSurfaceType(raw.road_surface_type)
+        ? raw.road_surface_type
+        : RoadSurfaceType.TIERRA;
+
+    const waterDetail = WorkOrderViewInspectionAdapter.mapWaterDetail(
+      raw.water_detail,
+    );
+    const sewerDetail = WorkOrderViewInspectionAdapter.mapSewerDetail(
+      raw.sewer_detail,
+    );
+
     return {
       id: raw.report_id,
+      serviceType,
+      roadSurfaceType,
+      requiresStreetCrossing: Boolean(raw.requires_street_crossing ?? false),
       result: raw.result,
-      networkDistanceMeters: raw.network_distance_meters,
-      connectionDiameter: raw.connection_diameter,
+      networkDistanceMeters: WorkOrderViewInspectionAdapter.toNullableNumber(
+        raw.network_distance_meters,
+      ),
+      connectionDiameter:
+        waterDetail?.connectionDiameter ?? raw.connection_diameter,
       terrainConditions: raw.terrain_conditions,
       observations: raw.observations,
       location: WorkOrderViewInspectionAdapter.mapGeoJsonToPoint(raw.location),
-      materialsCost: raw.materials_cost,
-      laborCost: raw.labor_cost,
-      totalCost: raw.total_cost,
+      materialsCost: WorkOrderViewInspectionAdapter.toNullableNumber(
+        raw.materials_cost,
+      ),
+      laborCost: WorkOrderViewInspectionAdapter.toNullableNumber(
+        raw.labor_cost,
+      ),
+      totalCost: WorkOrderViewInspectionAdapter.toNullableNumber(
+        raw.total_cost,
+      ),
+      waterDetail,
+      sewerDetail,
       isApproved: raw.is_approved,
       rejectionReason: raw.rejection_reason,
       approvalDate: raw.approval_date,

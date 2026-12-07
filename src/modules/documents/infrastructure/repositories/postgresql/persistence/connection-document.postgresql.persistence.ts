@@ -174,13 +174,13 @@ export class ConnectionDocumentPostgreSQLPersistence implements InterfaceConnect
 
       try {
         const getRequestStatusQuery = `
-          SELECT estado, id_cliente FROM acometidas.solicitud WHERE id_solicitud = $1;
+          SELECT estado, id_cliente FROM tramites.solicitud WHERE id_solicitud = $1;
         `;
         const reqStatusResult = await this.databaseSService.query<{
           estado: string;
           id_cliente: string;
         }>(getRequestStatusQuery, [updatedDocument.request_id]);
-        
+
         if (reqStatusResult.length > 0) {
           const currentReqStatus = reqStatusResult[0].estado;
           if (currentReqStatus === 'DOCS_REJECTED') {
@@ -191,15 +191,15 @@ export class ConnectionDocumentPostgreSQLPersistence implements InterfaceConnect
             const clientUserResult = await this.databaseSService.query<{
               cliente_usuario_id: string;
             }>(getClientUserQuery, [reqStatusResult[0].id_cliente]);
-            
+
             let userIdForTransition = updatedData.validatorId; // fallback
             if (clientUserResult.length > 0) {
               userIdForTransition = clientUserResult[0].cliente_usuario_id;
             }
-            
+
             if (userIdForTransition) {
               const changeStatusQuery = `
-                SELECT acometidas.fn_cambiar_estado_solicitud($1, $2, $3, $4);
+                SELECT tramites.fn_cambiar_estado_solicitud($1, $2, $3, $4);
               `;
               await this.databaseSService.query(changeStatusQuery, [
                 updatedDocument.request_id,
@@ -211,7 +211,10 @@ export class ConnectionDocumentPostgreSQLPersistence implements InterfaceConnect
           }
         }
       } catch (transitionError) {
-        console.error('Error transitioning request status after document update:', transitionError);
+        console.error(
+          'Error transitioning request status after document update:',
+          transitionError,
+        );
       }
 
       return ConnectionDocumentAdapter.fromConnectionDocumentSQLResultToModel(
@@ -359,7 +362,7 @@ export class ConnectionDocumentPostgreSQLPersistence implements InterfaceConnect
           da.created_at AS created_at,
           da.updated_at AS updated_at
         FROM acometidas.documento_adjunto da
-        JOIN acometidas.solicitud s ON da.id_solicitud = s.id_solicitud
+        JOIN tramites.solicitud s ON da.id_solicitud = s.id_solicitud
         WHERE s.id_cliente = $1 AND da.is_deleted = FALSE
         ORDER BY da.created_at DESC
         LIMIT $2 OFFSET $3
