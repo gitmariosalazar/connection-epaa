@@ -35,6 +35,7 @@ export interface ConnectionResponse {
   incidents: number; // Total incidents associated with the connection
   connectionType: string | null;
   connectionTypeName: string | null;
+  updatedAt: Date;
 }
 
 export interface PhotoResponse {

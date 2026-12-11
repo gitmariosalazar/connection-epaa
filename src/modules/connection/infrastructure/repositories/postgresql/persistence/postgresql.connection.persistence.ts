@@ -1914,6 +1914,7 @@ export class PostgresqlConnectionPersistence implements InterfaceConnectionRepos
         z.codigo AS "zone_code",
         z.nombre AS "zone_name",
         a.tiene_fachada AS "connection_has_facade",
+        a.updated_at AS "updated_at",
         (
           SELECT COUNT(*)
           FROM public.incidente_medidor sub_im

@@ -35,6 +35,7 @@ export interface ConnectionSqlResponse {
   incidents: number; // Total incidents associated with the connection
   connection_type: string | null;
   connection_type_name: string | null;
+  updated_at: Date;
 }
 
 export interface PhotoSqlResponse {

@@ -66,6 +66,7 @@ export class ConnectionSqlAdapter {
       incidents: connection.incidents, // Total incidents associated with the connection
       connectionType: connection.connection_type,
       connectionTypeName: connection.connection_type_name,
+      updatedAt: connection.updated_at,
     };
   }
 
