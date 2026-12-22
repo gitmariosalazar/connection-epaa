@@ -1719,7 +1719,48 @@ export class PostgresqlConnectionPersistence implements InterfaceConnectionRepos
                     ORDER BY ft.created_at DESC
                     LIMIT 10
                 ) sub_ft
-            ) AS "photo_meter"
+            ) AS "photo_meter",
+            (
+            SELECT jsonb_agg(
+                    jsonb_build_object(
+                        'client_id', sub_b.cliente_id,
+                        'connection_id', sub_b.acometida_id,
+                        'benefit_type_id', sub_b.tipo_beneficio_id,
+                        'billing_concept_id', sub_b.concepto_cobro_id,
+                        'benefit_group', sub_b.ab_grupo_beneficio,
+                        'benefit_type_group', sub_b.ctb_grupo_beneficio,
+                        'benefit_name', sub_b.nombre,
+                        'description', sub_b.descripcion,
+                        'start_date', sub_b.fecha_inicio,
+                        'end_date', sub_b.fecha_fin,
+                        'end_reason', sub_b.motivo_finalizacion,
+                        'status', sub_b.estado
+                    ) ORDER BY sub_b.created_at DESC
+                )
+                FROM (
+                    SELECT
+                        ab.cliente_id,
+                        ab.acometida_id,
+                        ab.tipo_beneficio_id,
+                        ab.concepto_cobro_id,
+                        ab.grupo_beneficio AS ab_grupo_beneficio,
+                        ab.fecha_inicio,
+                        ab.fecha_fin,
+                        ab.motivo_finalizacion,
+                        ab.estado,
+                        ab.created_at,
+                        ctb.grupo_beneficio AS ctb_grupo_beneficio,
+                        ctb.nombre,
+                        ctb.descripcion
+                    FROM public.acometida_beneficio ab
+                    LEFT JOIN public.cat_tipo_beneficio ctb
+                        ON ctb.id_tipo_beneficio = ab.tipo_beneficio_id
+                    WHERE ab.cliente_id = a.cliente_id
+                      AND ab.estado = 'ACTIVO'
+                    ORDER BY ab.created_at DESC
+                    LIMIT 10
+                ) sub_b
+            ) AS "benefits"
         FROM acometida a
         INNER JOIN cliente c           ON c.cliente_id = a.cliente_id
         LEFT JOIN ciudadano ci         ON ci.ciudadano_id = c.cliente_id
@@ -1730,6 +1771,7 @@ export class PostgresqlConnectionPersistence implements InterfaceConnectionRepos
         LEFT JOIN public.zona z       ON z.zona_id = a.zona_id
         LEFT JOIN cat_estados_acometida est ON a.estado_id = est.id_estado
         LEFT JOIN acometidas.tipo_acometida cta ON cta.codigo = a.tipo_acometida
+        LEFT JOIN acometida_beneficio ab on a.acometida_id = ab.acometida_id and a.cliente_id = ab.cliente_id
         ${whereClause}
         ORDER BY a.acometida_id
         LIMIT $${paramCounter} OFFSET $${paramCounter + 1};

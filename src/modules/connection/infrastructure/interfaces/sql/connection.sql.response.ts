@@ -180,6 +180,21 @@ export interface ConnectionWithPropertySqlResponse {
   last_readings: LastReadingSqlResult[] | null;
 }
 
+export interface ConnectionBenefit {
+  client_id: string;
+  connection_id: string;
+  benefit_type_id: number;
+  billing_concept_id: number | null;
+  benefit_group: string | null;
+  benefit_type_group: string | null;
+  benefit_name: string | null;
+  description: string | null;
+  start_date: string | null;
+  end_date: string | null;
+  end_reason: string | null;
+  status: string;
+}
+
 export interface ConnectionWithoutPropertySqlResponse {
   // Connection Data
   connection_id: string;
@@ -220,6 +235,7 @@ export interface ConnectionWithoutPropertySqlResponse {
   history_meters: HistoryMetersSqlResponse[] | null;
   photo_facade: PhotoSqlResponse[] | null;
   photo_meter: PhotoSqlResponse[] | null;
+  benefits: ConnectionBenefit[] | null;
 }
 
 export interface HistoryMetersSqlResponse {

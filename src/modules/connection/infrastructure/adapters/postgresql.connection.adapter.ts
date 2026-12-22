@@ -428,6 +428,22 @@ export class ConnectionSqlAdapter {
             date: photo.date,
           }))
         : null,
+      benefits: connection.benefits
+        ? connection.benefits.map((benefit) => ({
+            clientId: benefit.client_id,
+            connectionId: benefit.connection_id,
+            benefitTypeId: benefit.benefit_type_id,
+            billingConceptId: benefit.billing_concept_id,
+            benefitGroup: benefit.benefit_group,
+            benefitTypeGroup: benefit.benefit_type_group,
+            benefitName: benefit.benefit_name,
+            description: benefit.description,
+            startDate: benefit.start_date,
+            endDate: benefit.end_date,
+            endReason: benefit.end_reason,
+            status: benefit.status,
+          }))
+        : null,
     };
   }
 

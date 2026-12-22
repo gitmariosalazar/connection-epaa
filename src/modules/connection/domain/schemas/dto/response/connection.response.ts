@@ -179,6 +179,21 @@ export interface ConnectionWithPropertyResponse {
   lastReadings: LastReadingResponse[] | null;
 }
 
+export interface ConnectionBenefitResponse {
+  clientId: string;
+  connectionId: string;
+  benefitTypeId: number;
+  billingConceptId: number | null;
+  benefitGroup: string | null;
+  benefitTypeGroup: string | null;
+  benefitName: string | null;
+  description: string | null;
+  startDate: string | null;
+  endDate: string | null;
+  endReason: string | null;
+  status: string;
+}
+
 export interface ConnectionWithoutPropertyResponse {
   // Connection Data
   connectionId: string;
@@ -219,6 +234,7 @@ export interface ConnectionWithoutPropertyResponse {
   historyMeters?: HistoryMeters[] | null;
   photoFacade: PhotoResponse[] | null;
   photoMeter: PhotoResponse[] | null;
+  benefits: ConnectionBenefitResponse[] | null;
 }
 
 export interface HistoryMeters {
