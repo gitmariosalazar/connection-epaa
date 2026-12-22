@@ -8,6 +8,7 @@ export interface ConnectionDocumentResponse {
   sizeInBytes: number;
   hashSha256: string;
   validationStatus: string;
+  descriptionAdditional: string | null;
   observation: string;
   validatorId: string | null;
   validationDate: Date | null;

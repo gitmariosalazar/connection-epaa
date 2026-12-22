@@ -9,6 +9,7 @@ export class ConnectionDocumentModel {
     public readonly sizeInBytes: number,
     public readonly hashSha256: string,
     public readonly validationStatus: string,
+    public readonly descriptionAdditional: string | null,
     public readonly observation: string,
     public readonly validatorId: string | null,
     public readonly validationDate: Date | null,

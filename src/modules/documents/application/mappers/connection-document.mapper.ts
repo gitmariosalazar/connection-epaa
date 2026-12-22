@@ -17,6 +17,7 @@ export class CreateConnectionDocumentMapper {
       request.sizeInBytes,
       request.hashSha256,
       request.validationStatus,
+      request.descriptionAdditional,
       request.observation,
       null, // Set to empty string if validatorId is not provided
       null, // validationDate will be set to null by default
@@ -40,6 +41,7 @@ export class CreateConnectionDocumentMapper {
       sizeInBytes: model.sizeInBytes,
       hashSha256: model.hashSha256,
       validationStatus: model.validationStatus,
+      descriptionAdditional: model.descriptionAdditional,
       observation: model.observation,
       validatorId: model.validatorId,
       validationDate: model.validationDate || null, // Handle null case for validationDate
@@ -64,9 +66,12 @@ export class CreateConnectionDocumentMapper {
       request.sizeInBytes,
       request.hashSha256,
       request.validationStatus,
+      request.descriptionAdditional,
       request.observation,
       request.validatorId,
-      request.validationStatus === 'PENDIENTE' ? null : existingModel.validationDate, // Reset validationDate if status is PENDIENTE
+      request.validationStatus === 'PENDIENTE'
+        ? null
+        : existingModel.validationDate, // Reset validationDate if status is PENDIENTE
       existingModel.isDeleted, // Keep the same isDeleted status
       existingModel.deletedAt, // Keep the same deletedAt value
       existingModel.createdAt, // Keep the same createdAt date

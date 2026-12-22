@@ -24,6 +24,7 @@ import {
   SubmitWithDocumentsRequest,
   SubmitWithDocumentsResponse,
 } from '../../../../application/dto/request/submit-with-documents.request';
+import { DocumentAdditionalDescriptionResolver } from '../../../../domain/services/document-additional-description.resolver';
 import { SubmitCorrectionsRequest } from '../../../../application/dto/request/submit-corrections.request';
 import { UploadFileService } from '../../../../../documents/application/services/upload-file.service';
 
@@ -414,8 +415,34 @@ export class RequestPostgreSQLPersistence implements InterfaceConnectionRequestR
         );
       }
 
-      // PASO 4: Guardar cada archivo en storage y hacer INSERT batch
-      for (const doc of dto.documents ?? []) {
+      // PASO 4: Resolver nombres oficiales de tipos de documento en un solo batch
+      const docsToInsert = dto.documents ?? [];
+      const numericTypeIds = Array.from(
+        new Set(
+          docsToInsert
+            .map((doc) => Number(doc.documentTypeId))
+            .filter((id) => Number.isInteger(id) && id > 0),
+        ),
+      );
+
+      const documentTypeNameById = new Map<number, string>();
+      if (numericTypeIds.length > 0) {
+        const typeRows = await client.query<{
+          readonly id: number;
+          readonly nombre: string;
+        }>(
+          `SELECT id, nombre
+           FROM acometidas.catalogo_tipo_documento
+           WHERE id = ANY($1::int[])`,
+          [numericTypeIds],
+        );
+        for (const row of typeRows) {
+          documentTypeNameById.set(Number(row.id), row.nombre);
+        }
+      }
+
+      // Guardar cada archivo en storage y hacer INSERT batch incluyendo descripcion_adicional
+      for (const doc of docsToInsert) {
         // Si viene fileUrl ya no se vuelve a guardar: solo se registra la referencia
         const stored = await this.uploadFileService.uploadDocument({
           fileBase64: doc.fileBase64,
@@ -426,21 +453,32 @@ export class RequestPostgreSQLPersistence implements InterfaceConnectionRequestR
           sizeInBytes: doc.sizeInBytes,
         });
 
+        const numericTypeId = Number(doc.documentTypeId);
+        const catalogTypeName = Number.isInteger(numericTypeId)
+          ? documentTypeNameById.get(numericTypeId)
+          : undefined;
+        const resolvedAdditionalDescription =
+          DocumentAdditionalDescriptionResolver.resolve(
+            catalogTypeName,
+            doc.descriptionAdditional,
+            doc.originalName,
+          );
+
         await client.query(
           `INSERT INTO acometidas.documento_adjunto (
               id_solicitud, id_tipo_documento, url_archivo,
-              nombre_original, mime_type, tamano_bytes, hash_sha256
-           ) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+              nombre_original, mime_type, tamano_bytes, hash_sha256,
+              descripcion_adicional
+           ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
           [
             solicitudId,
             doc.documentTypeId,
             stored.fileUrl,
-            stored.mimeType === doc.mimeType
-              ? doc.originalName
-              : doc.originalName,
+            doc.originalName,
             stored.mimeType,
             stored.sizeInBytes,
             stored.hashSha256,
+            resolvedAdditionalDescription,
           ],
         );
       }
@@ -547,6 +585,7 @@ export class RequestPostgreSQLPersistence implements InterfaceConnectionRequestR
                 (SELECT json_agg(jsonb_build_object(
                     'id', d.id_documento,
                     'tipodocumento', d.id_tipo_documento,
+                    'descripcionAdicional', d.descripcion_adicional,
                     'url', d.url_archivo,
                     'estadoValidacion', d.estado_validacion,
                     'observacion', d.observacion
@@ -650,6 +689,7 @@ export class RequestPostgreSQLPersistence implements InterfaceConnectionRequestR
                 (SELECT json_agg(jsonb_build_object(
                     'id', d.id_documento,
                     'tipodocumento', d.id_tipo_documento,
+                    'descripcionAdicional', d.descripcion_adicional,
                     'url', d.url_archivo,
                     'estadoValidacion', d.estado_validacion,
                     'observacion', d.observacion
@@ -824,6 +864,7 @@ export class RequestPostgreSQLPersistence implements InterfaceConnectionRequestR
                 (SELECT json_agg(jsonb_build_object(
                     'id', d.id_documento,
                     'tipodocumento', d.id_tipo_documento,
+                    'descripcionAdicional', d.descripcion_adicional,
                     'url', d.url_archivo,
                     'estadoValidacion', d.estado_validacion,
                     'observacion', d.observacion
@@ -940,6 +981,7 @@ export class RequestPostgreSQLPersistence implements InterfaceConnectionRequestR
                 (SELECT json_agg(jsonb_build_object(
                     'id', d.id_documento,
                     'tipodocumento', d.id_tipo_documento,
+                    'descripcionAdicional', d.descripcion_adicional,
                     'url', d.url_archivo,
                     'estadoValidacion', d.estado_validacion,
                     'observacion', d.observacion
@@ -1059,6 +1101,7 @@ export class RequestPostgreSQLPersistence implements InterfaceConnectionRequestR
                 (SELECT json_agg(jsonb_build_object(
                     'id', d.id_documento,
                     'tipodocumento', d.id_tipo_documento,
+                    'descripcionAdicional', d.descripcion_adicional,
                     'url', d.url_archivo,
                     'estadoValidacion', d.estado_validacion,
                     'observacion', d.observacion

@@ -16,6 +16,7 @@ export class ConnectionDocumentAdapter {
       sizeInBytes: document.sizeInBytes,
       hashSha256: document.hashSha256,
       validationStatus: document.validationStatus,
+      descriptionAdditional: document.descriptionAdditional,
       observation: document.observation,
       validatorId: document.validatorId || null, // Handle null case for validatorId
       validationDate: document.validationDate,
@@ -39,6 +40,7 @@ export class ConnectionDocumentAdapter {
       sqlResult.size_in_bytes,
       sqlResult.hash_sha256,
       sqlResult.validation_status,
+      sqlResult.description_additional || null, // Handle null case for descriptionAdditional
       sqlResult.observation,
       sqlResult.validator_id,
       sqlResult.validation_date ? new Date(sqlResult.validation_date) : null, // Handle null case for validationDate

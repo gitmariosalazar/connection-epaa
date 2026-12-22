@@ -8,6 +8,7 @@ export interface ConnectionDocumentSQLResult {
   size_in_bytes: number;
   hash_sha256: string;
   validation_status: string;
+  description_additional: string | null;
   observation: string;
   validator_id: string | null;
   validation_date: Date;

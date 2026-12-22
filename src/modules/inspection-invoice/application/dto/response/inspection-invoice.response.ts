@@ -1,4 +1,5 @@
 import { UUID } from 'crypto';
+import { BillingInvoiceSummary } from '../../../domain/schemas/models/inspection-billing-context.model';
 
 export interface InspectionInvoiceResponse {
   invoiceId: string;
@@ -15,4 +16,5 @@ export interface InspectionInvoiceResponse {
   collectorId: UUID | null;
   createdAt: Date;
   updatedAt: Date;
+  billingInvoice?: BillingInvoiceSummary;
 }

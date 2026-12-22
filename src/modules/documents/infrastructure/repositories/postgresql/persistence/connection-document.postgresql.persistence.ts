@@ -18,8 +18,8 @@ export class ConnectionDocumentPostgreSQLPersistence implements InterfaceConnect
     try {
       const query: string = `
       INSERT INTO acometidas.documento_adjunto (  
-        id_solicitud, id_tipo_documento, url_archivo, nombre_original, mime_type, tamano_bytes, hash_sha256, estado_validacion, observacion, id_validador, fecha_validacion
-    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+        id_solicitud, id_tipo_documento, url_archivo, nombre_original, mime_type, tamano_bytes, hash_sha256, estado_validacion, descripcion_adicional, observacion, id_validador, fecha_validacion
+    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
       returning
         id_documento AS document_id,
         id_solicitud AS request_id,
@@ -30,6 +30,7 @@ export class ConnectionDocumentPostgreSQLPersistence implements InterfaceConnect
         tamano_bytes AS size_in_bytes,
         hash_sha256 AS hash_sha256,
         estado_validacion AS validation_status,
+        descripcion_adicional AS descriptionAdditional,
         observacion AS observation,
         id_validador AS validator_id,
         fecha_validacion AS validation_date,
@@ -49,6 +50,7 @@ export class ConnectionDocumentPostgreSQLPersistence implements InterfaceConnect
         document.sizeInBytes,
         document.hashSha256,
         document.validationStatus,
+        document.descriptionAdditional,
         document.observation,
         document.validatorId,
         document.validationDate,
@@ -114,14 +116,15 @@ export class ConnectionDocumentPostgreSQLPersistence implements InterfaceConnect
           tamano_bytes = $6,
           hash_sha256 = $7,
           estado_validacion = $8,
-          observacion = $9,
-          id_validador = $10,
-          fecha_validacion = $11,
-          is_deleted = $12,
-          deleted_at = $13,
-          created_at = $14,
+          descripcion_adicional = $9,
+          observacion = $10,
+          id_validador = $11,
+          fecha_validacion = $12,
+          is_deleted = $13,
+          deleted_at = $14,
+          created_at = $15,
           updated_at = NOW()
-        WHERE id_documento = $15
+        WHERE id_documento = $16
         RETURNING
           id_documento AS document_id,
           id_solicitud AS request_id,
@@ -132,6 +135,7 @@ export class ConnectionDocumentPostgreSQLPersistence implements InterfaceConnect
           tamano_bytes AS size_in_bytes,
           hash_sha256 AS hash_sha256,
           estado_validacion AS validation_status,
+          descripcion_adicional AS descriptionAdditional,
           observacion AS observation,
           id_validador AS validator_id,
           fecha_validacion AS validation_date,
@@ -151,6 +155,7 @@ export class ConnectionDocumentPostgreSQLPersistence implements InterfaceConnect
         updatedData.sizeInBytes,
         updatedData.hashSha256,
         updatedData.validationStatus,
+        updatedData.descriptionAdditional,
         updatedData.observation,
         updatedData.validatorId,
         updatedData.validationDate,
@@ -246,6 +251,7 @@ export class ConnectionDocumentPostgreSQLPersistence implements InterfaceConnect
           tamano_bytes AS size_in_bytes,
           hash_sha256 AS hash_sha256,
           estado_validacion AS validation_status,
+          descripcion_adicional AS descriptionAdditional,
           observacion AS observation,
           id_validador AS validator_id,
           fecha_validacion AS validation_date,
@@ -300,6 +306,7 @@ export class ConnectionDocumentPostgreSQLPersistence implements InterfaceConnect
           tamano_bytes AS size_in_bytes,
           hash_sha256 AS hash_sha256,
           estado_validacion AS validation_status,
+          descripcion_adicional AS descriptionAdditional,
           observacion AS observation,
           id_validador AS validator_id,
           fecha_validacion AS validation_date,
@@ -354,6 +361,7 @@ export class ConnectionDocumentPostgreSQLPersistence implements InterfaceConnect
           da.tamano_bytes AS size_in_bytes,
           da.hash_sha256 AS hash_sha256,
           da.estado_validacion AS validation_status,
+          da.descripcion_adicional AS descriptionAdditional,
           da.observacion AS observation,
           da.id_validador AS validator_id,
           da.fecha_validacion AS validation_date,
@@ -409,7 +417,8 @@ export class ConnectionDocumentPostgreSQLPersistence implements InterfaceConnect
           tamano_bytes AS size_in_bytes,
           hash_sha256 AS hash_sha256,
           estado_validacion AS validation_status,
-          observacion AS observation,
+          da.descripcion_adicional AS descriptionAdditional,
+          da.observacion AS observation,
           id_validador AS validator_id,
           fecha_validacion AS validation_date,
           is_deleted AS is_deleted,
