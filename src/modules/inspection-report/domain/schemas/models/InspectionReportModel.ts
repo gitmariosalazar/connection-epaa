@@ -27,6 +27,7 @@ export interface InspectionReportProps {
   readonly totalCost?: number | null;
   readonly waterDetail: WaterInspectionDetailModel | null;
   readonly sewerDetail: SewerInspectionDetailModel | null;
+  readonly signedReportUrl?: string | null;
   readonly approved: boolean | null;
   readonly rejectionReason: string | null;
   readonly approverId: string | null;
@@ -52,6 +53,7 @@ export class InspectionReportModel {
   public readonly totalCost: number | null;
   public readonly waterDetail: WaterInspectionDetailModel | null;
   public readonly sewerDetail: SewerInspectionDetailModel | null;
+  public readonly signedReportUrl: string | null;
   public readonly approved: boolean | null;
   public readonly rejectionReason: string | null;
   public readonly approverId: string | null;
@@ -98,6 +100,7 @@ export class InspectionReportModel {
           : null;
     this.waterDetail = props.waterDetail;
     this.sewerDetail = props.sewerDetail;
+    this.signedReportUrl = props.signedReportUrl ?? null;
     this.approved = props.approved;
     this.rejectionReason = props.rejectionReason;
     this.approverId = props.approverId;

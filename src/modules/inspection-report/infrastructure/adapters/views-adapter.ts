@@ -215,6 +215,7 @@ export class WorkOrderViewInspectionAdapter {
       ),
       waterDetail,
       sewerDetail,
+      signedReportUrl: raw.signed_report_url ?? null,
       isApproved: raw.is_approved,
       rejectionReason: raw.rejection_reason,
       approvalDate: raw.approval_date,

@@ -128,6 +128,7 @@ export interface InspectionReportResponse {
   totalCost: number | null;
   waterDetail: WaterInspectionDetailViewResponse | null;
   sewerDetail: SewerInspectionDetailViewResponse | null;
+  signedReportUrl: string | null;
   isApproved: boolean | null;
   rejectionReason: string | null;
   approvalDate: string | null;

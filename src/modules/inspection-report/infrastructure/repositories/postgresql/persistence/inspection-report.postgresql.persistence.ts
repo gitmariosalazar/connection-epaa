@@ -3,6 +3,7 @@ import {
   DatabaseAbstract,
   IDatabaseClient,
 } from '../../../../../../shared/connections/database/abstract/abstract.database';
+import { CLIENT_RECIPIENT_BY_SOLICITUD_SQL } from '../../../../../../shared/persistence/client-recipient.query';
 import {
   InspectionWorkOrderContext,
   InterfaceInspectionReportRepository,
@@ -188,6 +189,7 @@ export class InspectionReportPostgreSQLPersistence implements InterfaceInspectio
              costo_materiales,
              costo_mano_obra,
              costo_total,
+             url_informe_firmado,
              aprobado,
              motivo_rechazo,
              id_aprobador,
@@ -246,6 +248,51 @@ export class InspectionReportPostgreSQLPersistence implements InterfaceInspectio
     return result.length > 0 ? { solicitudId: result[0].id_solicitud } : null;
   }
 
+  async attachSignedReportDocument(
+    reportId: string,
+    signedReportUrl: string,
+  ): Promise<{ solicitudId: string; signedReportUrl: string } | null> {
+    const result = await this.databaseService.query<{
+      id_solicitud: string;
+      url_informe_firmado: string;
+    }>(
+      `UPDATE acometidas.informe_inspeccion
+       SET url_informe_firmado = $1, updated_at = NOW()
+       WHERE id_informe = $2::uuid
+         AND COALESCE(is_deleted, FALSE) = FALSE
+       RETURNING id_solicitud, url_informe_firmado`,
+      [signedReportUrl, reportId],
+    );
+    return result.length > 0
+      ? {
+          solicitudId: result[0].id_solicitud,
+          signedReportUrl: result[0].url_informe_firmado,
+        }
+      : null;
+  }
+
+  async getSignedReportUrlByReportId(
+    reportId: string,
+  ): Promise<{ solicitudId: string; signedReportUrl: string | null } | null> {
+    const result = await this.databaseService.query<{
+      id_solicitud: string;
+      url_informe_firmado: string | null;
+    }>(
+      `SELECT id_solicitud, url_informe_firmado
+       FROM acometidas.informe_inspeccion
+       WHERE id_informe = $1::uuid
+         AND COALESCE(is_deleted, FALSE) = FALSE
+       LIMIT 1`,
+      [reportId],
+    );
+    return result.length > 0
+      ? {
+          solicitudId: result[0].id_solicitud,
+          signedReportUrl: result[0].url_informe_firmado ?? null,
+        }
+      : null;
+  }
+
   async getReportByWorkOrderId(
     workOrderId: string,
   ): Promise<InspectionReportModel | null> {
@@ -265,6 +312,7 @@ export class InspectionReportPostgreSQLPersistence implements InterfaceInspectio
            i.costo_materiales,
            i.costo_mano_obra,
            i.costo_total,
+           i.url_informe_firmado,
            i.aprobado,
            i.motivo_rechazo,
            i.id_aprobador,
@@ -339,10 +387,7 @@ export class InspectionReportPostgreSQLPersistence implements InterfaceInspectio
 
   async getClientIdBySolicitud(solicitudId: string): Promise<string | null> {
     const result = await this.databaseService.query<{ user_id: string }>(
-      `SELECT COALESCE(cu.cliente_usuario_id::text, s.id_usuario::text, s.id_cliente) AS user_id
-       FROM tramites.solicitud s
-       LEFT JOIN public.cliente_usuario cu ON cu.cliente_id = s.id_cliente AND cu.deleted_at IS NULL
-       WHERE s.id_solicitud = $1`,
+      CLIENT_RECIPIENT_BY_SOLICITUD_SQL,
       [solicitudId],
     );
     return result.length > 0 ? result[0].user_id : null;
@@ -378,6 +423,7 @@ export class InspectionReportPostgreSQLPersistence implements InterfaceInspectio
          i.tipo_servicio AS service_type,
          i.tipo_calzada AS road_surface_type,
          i.requiere_cruce_calle AS requires_street_crossing,
+         i.url_informe_firmado AS signed_report_url,
          CASE
            WHEN ag.id_informe IS NOT NULL THEN jsonb_build_object(
              'connection_diameter', ag.diametro_conexion,

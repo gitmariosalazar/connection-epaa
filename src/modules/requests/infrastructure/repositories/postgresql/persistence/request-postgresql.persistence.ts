@@ -25,6 +25,8 @@ import {
   SubmitWithDocumentsResponse,
 } from '../../../../application/dto/request/submit-with-documents.request';
 import { DocumentAdditionalDescriptionResolver } from '../../../../domain/services/document-additional-description.resolver';
+import { CLIENT_RECIPIENT_BY_CLIENT_OR_USER_SQL } from '../../../../../../shared/persistence/client-recipient.query';
+import { SolicitudIntakeChannelPolicy } from '../../../../domain/policies/solicitud-intake-channel.policy';
 import { SubmitCorrectionsRequest } from '../../../../application/dto/request/submit-corrections.request';
 import { UploadFileService } from '../../../../../documents/application/services/upload-file.service';
 
@@ -326,6 +328,16 @@ export class RequestPostgreSQLPersistence implements InterfaceConnectionRequestR
         }
       }
 
+      const intakeChannel = SolicitudIntakeChannelPolicy.resolve(
+        dto.intakeChannel,
+        internalUserId !== null,
+      );
+      const enrichedAdditionalInfo =
+        SolicitudIntakeChannelPolicy.enrichAdditionalInfo(
+          dto.additionalInfo,
+          intakeChannel,
+        );
+
       const solicitudRows = await client.query<{
         id_solicitud: string;
         numero_solicitud: string;
@@ -351,7 +363,7 @@ export class RequestPostgreSQLPersistence implements InterfaceConnectionRequestR
           dto.cadastralKey,
           dto.longitude ?? null,
           dto.latitude ?? null,
-          JSON.stringify(dto.additionalInfo ?? {}),
+          JSON.stringify(enrichedAdditionalInfo),
           dto.acometidaId ?? null,
         ],
       );
@@ -491,9 +503,18 @@ export class RequestPostgreSQLPersistence implements InterfaceConnectionRequestR
           solicitudId,
           'DOCS_SUBMITTED',
           dto.userId,
-          'Documentación inicial enviada por el cliente',
+          SolicitudIntakeChannelPolicy.buildInitialSubmissionComment(
+            intakeChannel,
+          ),
         ],
       );
+
+      // Resolver cuenta web real del ciudadano (null si acudió presencialmente sin cuenta web)
+      const clientRecipientRows = await client.query<{ user_id: string }>(
+        CLIENT_RECIPIENT_BY_CLIENT_OR_USER_SQL,
+        [dto.clientId, dto.userId ?? ''],
+      );
+      const clienteUsuarioId = clientRecipientRows[0]?.user_id ?? null;
 
       return {
         solicitudId,
@@ -501,6 +522,8 @@ export class RequestPostgreSQLPersistence implements InterfaceConnectionRequestR
         estado: 'DOCS_SUBMITTED',
         documentosInsertados: dto.documents?.length ?? 0,
         analistaId,
+        clienteUsuarioId,
+        intakeChannel,
       };
     });
   }
@@ -614,6 +637,7 @@ export class RequestPostgreSQLPersistence implements InterfaceConnectionRequestR
             i.costo_total,
             i.aprobado AS informe_aprobado,
             i.motivo_rechazo,
+            i.url_informe_firmado,
 
             -- Contrato
             c.id_contrato,
@@ -621,6 +645,11 @@ export class RequestPostgreSQLPersistence implements InterfaceConnectionRequestR
             c.estado_firma,
             c.valor_total,
             c.url_contrato_firmado,
+            c.url_contrato_agua_generado,
+            c.url_contrato_canalizacion_generado,
+            c.url_contrato_agua_firmado,
+            c.url_contrato_canalizacion_firmado,
+            c.observacion_firma,
 
             -- Registro catastral
             r.numero_cuenta,
@@ -718,6 +747,7 @@ export class RequestPostgreSQLPersistence implements InterfaceConnectionRequestR
             i.costo_total,
             i.aprobado AS informe_aprobado,
             i.motivo_rechazo,
+            i.url_informe_firmado,
 
             -- Detalle del Contrato
             c.id_contrato,
@@ -725,6 +755,11 @@ export class RequestPostgreSQLPersistence implements InterfaceConnectionRequestR
             c.estado_firma,
             c.valor_total,
             c.url_contrato_firmado,
+            c.url_contrato_agua_generado,
+            c.url_contrato_canalizacion_generado,
+            c.url_contrato_agua_firmado,
+            c.url_contrato_canalizacion_firmado,
+            c.observacion_firma,
 
             -- Detalle del Registro Catastral final
             r.numero_cuenta,
@@ -893,6 +928,7 @@ export class RequestPostgreSQLPersistence implements InterfaceConnectionRequestR
             i.costo_total,
             i.aprobado AS informe_aprobado,
             i.motivo_rechazo,
+            i.url_informe_firmado,
             
             -- Detalle del Contrato
             c.id_contrato,
@@ -900,6 +936,11 @@ export class RequestPostgreSQLPersistence implements InterfaceConnectionRequestR
             c.estado_firma,
             c.valor_total,
             c.url_contrato_firmado,
+            c.url_contrato_agua_generado,
+            c.url_contrato_canalizacion_generado,
+            c.url_contrato_agua_firmado,
+            c.url_contrato_canalizacion_firmado,
+            c.observacion_firma,
             
             -- Detalle del Registro Catastral final
             r.numero_cuenta,
@@ -1010,6 +1051,7 @@ export class RequestPostgreSQLPersistence implements InterfaceConnectionRequestR
             i.costo_total,
             i.aprobado AS informe_aprobado,
             i.motivo_rechazo,
+            i.url_informe_firmado,
             
             -- Detalle del Contrato
             c.id_contrato,
@@ -1017,6 +1059,11 @@ export class RequestPostgreSQLPersistence implements InterfaceConnectionRequestR
             c.estado_firma,
             c.valor_total,
             c.url_contrato_firmado,
+            c.url_contrato_agua_generado,
+            c.url_contrato_canalizacion_generado,
+            c.url_contrato_agua_firmado,
+            c.url_contrato_canalizacion_firmado,
+            c.observacion_firma,
             
             -- Detalle del Registro Catastral final
             r.numero_cuenta,
@@ -1130,6 +1177,7 @@ export class RequestPostgreSQLPersistence implements InterfaceConnectionRequestR
             i.costo_total,
             i.aprobado AS informe_aprobado,
             i.motivo_rechazo,
+            i.url_informe_firmado,
             
             -- Detalle del Contrato
             c.id_contrato,
@@ -1137,6 +1185,11 @@ export class RequestPostgreSQLPersistence implements InterfaceConnectionRequestR
             c.estado_firma,
             c.valor_total,
             c.url_contrato_firmado,
+            c.url_contrato_agua_generado,
+            c.url_contrato_canalizacion_generado,
+            c.url_contrato_agua_firmado,
+            c.url_contrato_canalizacion_firmado,
+            c.observacion_firma,
             
             -- Detalle del Registro Catastral final
             r.numero_cuenta,

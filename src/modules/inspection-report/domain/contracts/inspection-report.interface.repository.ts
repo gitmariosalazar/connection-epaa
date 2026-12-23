@@ -23,6 +23,15 @@ export interface InterfaceInspectionReportRepository {
     approverId: string,
   ): Promise<{ solicitudId: string } | null>;
 
+  attachSignedReportDocument(
+    reportId: string,
+    signedReportUrl: string,
+  ): Promise<{ solicitudId: string; signedReportUrl: string } | null>;
+
+  getSignedReportUrlByReportId(
+    reportId: string,
+  ): Promise<{ solicitudId: string; signedReportUrl: string | null } | null>;
+
   getReportByWorkOrderId(
     workOrderId: string,
   ): Promise<InspectionReportModel | null>;

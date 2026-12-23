@@ -69,12 +69,20 @@ export class SubmitWithDocumentsUseCase {
 
     try {
       // ── Notificación 2: AL CLIENTE → EMAIL con template HTML + IN_APP ──────
-      this.notifications.notifyDocsSubmitted(
-        dto.userId,
-        result.solicitudId,
-        result.documentosInsertados,
-        solicitudData,
-      );
+      // En modo híbrido (presencial/online), solo se notifica al ciudadano si tiene
+      // una cuenta real en `public.cliente_usuario`; NUNCA al empleado que digitó en ventanilla.
+      const clientRecipientId =
+        result.clienteUsuarioId ??
+        (result.intakeChannel === 'PORTAL_WEB' ? dto.userId : null);
+
+      if (clientRecipientId) {
+        this.notifications.notifyDocsSubmitted(
+          clientRecipientId,
+          result.solicitudId,
+          result.documentosInsertados,
+          solicitudData,
+        );
+      }
     } catch {
       // Ignorado intencionalmente — la notificación al cliente es best-effort
     }

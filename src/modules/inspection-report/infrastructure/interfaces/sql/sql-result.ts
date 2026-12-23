@@ -31,6 +31,7 @@ export interface SqlParentInspectionReportRow {
   costo_materiales: SqlNumericValue;
   costo_mano_obra: SqlNumericValue;
   costo_total: SqlNumericValue;
+  url_informe_firmado?: string | null;
   aprobado: boolean | null;
   motivo_rechazo: string | null;
   id_aprobador: string | null;
@@ -208,6 +209,7 @@ export interface SqlViewInspectionReport {
   total_cost: SqlNumericValue;
   water_detail: SqlViewWaterInspectionDetailJson | null;
   sewer_detail: SqlViewSewerInspectionDetailJson | null;
+  signed_report_url?: string | null;
   is_approved: boolean | null;
   rejection_reason: string | null;
   approval_date: string | null;

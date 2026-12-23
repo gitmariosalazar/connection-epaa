@@ -67,6 +67,7 @@ export class InspectionReportResponseDto {
   // Detalles polimórficos 1:1
   waterDetail: WaterInspectionDetailResponseDto | null;
   sewerDetail: SewerInspectionDetailResponseDto | null;
+  signedReportUrl: string | null;
   approved: boolean | null;
   rejectionReason: string | null;
   approverId: string | null;
@@ -96,6 +97,7 @@ export class InspectionReportResponseDto {
     this.sewerDetail = model.sewerDetail
       ? new SewerInspectionDetailResponseDto(model.sewerDetail)
       : null;
+    this.signedReportUrl = model.signedReportUrl;
     this.approved = model.approved;
     this.rejectionReason = model.rejectionReason;
     this.approverId = model.approverId;

@@ -135,6 +135,7 @@ export class InspectionReportRowMapper {
       totalCost: InspectionReportRowMapper.toNullableNumber(parent.costo_total),
       waterDetail,
       sewerDetail,
+      signedReportUrl: parent.url_informe_firmado ?? null,
       approved: parent.aprobado,
       rejectionReason: parent.motivo_rechazo,
       approverId: parent.id_aprobador,

@@ -7,6 +7,7 @@ import {
   GetInspectionReportByWorkOrderUseCase,
   GetWorkOrderInspectionDetailByOrderCodeOrRequestNumberUseCase,
   SubmitInspectionReportUseCase,
+  UploadSignedInspectionReportUseCase,
 } from '../../../application/usecases/InspectionReportUseCases';
 import {
   INSPECTION_DETAIL_POLICY_REGISTRY,
@@ -65,6 +66,7 @@ import { WaterInspectionDetailPersistenceStrategy } from '../../repositories/pos
     // Application use cases
     SubmitInspectionReportUseCase,
     ApproveInspectionReportUseCase,
+    UploadSignedInspectionReportUseCase,
     GetInspectionReportByWorkOrderUseCase,
     GetWorkOrderInspectionDetailByOrderCodeOrRequestNumberUseCase,
 

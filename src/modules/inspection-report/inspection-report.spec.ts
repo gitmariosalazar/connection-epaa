@@ -1,9 +1,13 @@
 import { RpcException } from '@nestjs/microservices';
 import { statusCode } from '../../settings/environments/status-code';
 import { INotificationPort } from '../../shared/notifications/notification.port';
+import { ApproveInspectionReportDto } from './application/dto/request/approve-inspection-report.dto';
 import { SubmitInspectionReportDto } from './application/dto/request/submit-inspection-report.dto';
+import { UploadSignedInspectionReportDto } from './application/dto/request/upload-signed-inspection-report.dto';
 import { InspectionReportResponseDto } from './application/dto/response/inspection-report.response.dto';
+import { ApproveInspectionReportUseCase } from './application/usecases/approve-inspection-report.usecase';
 import { SubmitInspectionReportUseCase } from './application/usecases/submit-inspection-report.usecase';
+import { UploadSignedInspectionReportUseCase } from './application/usecases/upload-signed-inspection-report.usecase';
 import { InterfaceInspectionReportRepository } from './domain/contracts/inspection-report.interface.repository';
 import {
   InspectionServiceType,
@@ -40,6 +44,8 @@ describe('InspectionReport Module (Agua Potable & Alcantarillado)', () => {
       resolveWorkOrderContext: jest.fn(),
       createInspectionReport: jest.fn(),
       approveInspectionReport: jest.fn(),
+      attachSignedReportDocument: jest.fn(),
+      getSignedReportUrlByReportId: jest.fn(),
       getReportByWorkOrderId: jest.fn(),
       closeWorkOrder: closeWorkOrderMock,
       getClientIdBySolicitud: jest.fn(),
@@ -295,6 +301,107 @@ describe('InspectionReport Module (Agua Potable & Alcantarillado)', () => {
           statusCode: statusCode.BAD_REQUEST,
         }),
       );
+    });
+  });
+
+  describe('Signed inspection report & Phase 9 approval gate', () => {
+    it('attaches signed inspection report PDF URL cleanly', async () => {
+      const uploadUseCase = new UploadSignedInspectionReportUseCase(
+        repositoryMock,
+      );
+      repositoryMock.attachSignedReportDocument.mockResolvedValue({
+        solicitudId: 'sol-1',
+        signedReportUrl: '/Documents/doc-123/preview',
+      });
+
+      const dto: UploadSignedInspectionReportDto = {
+        reportId: 'insp-1',
+        signedReportUrl: '/Documents/doc-123/preview',
+        userId: 'user-1',
+      };
+
+      const res = await uploadUseCase.execute(dto);
+
+      expect(res).toEqual({
+        reportId: 'insp-1',
+        solicitudId: 'sol-1',
+        signedReportUrl: '/Documents/doc-123/preview',
+      });
+      expect(repositoryMock.attachSignedReportDocument).toHaveBeenCalledWith(
+        'insp-1',
+        '/Documents/doc-123/preview',
+      );
+    });
+
+    it('blocks ApproveInspectionReportUseCase with 400 when signed PDF is missing', async () => {
+      const approveUseCase = new ApproveInspectionReportUseCase(
+        repositoryMock,
+        notificationMock,
+      );
+      repositoryMock.getSignedReportUrlByReportId.mockResolvedValue({
+        solicitudId: 'sol-1',
+        signedReportUrl: null,
+      });
+
+      const dto: ApproveInspectionReportDto = {
+        reportId: 'insp-1',
+        approved: true,
+        approverId: 'approver-1',
+      };
+
+      await expect(approveUseCase.execute(dto)).rejects.toMatchObject(
+        new RpcException({
+          message:
+            'Debe cargar la solicitud/informe técnico PDF firmado antes de emitir el dictamen.',
+          statusCode: statusCode.BAD_REQUEST,
+        }),
+      );
+      expect(repositoryMock.approveInspectionReport).not.toHaveBeenCalled();
+    });
+
+    it('approves report once signed PDF URL is present', async () => {
+      const notifyInformeAprobado = jest.fn();
+      const approveNotificationMock = {
+        notifyInformeAprobado,
+        notifyInformeRechazado: jest.fn(),
+      } as unknown as INotificationPort;
+      const approveUseCase = new ApproveInspectionReportUseCase(
+        repositoryMock,
+        approveNotificationMock,
+      );
+
+      repositoryMock.getSignedReportUrlByReportId.mockResolvedValue({
+        solicitudId: 'sol-1',
+        signedReportUrl: '/Documents/doc-123/preview',
+      });
+      repositoryMock.approveInspectionReport.mockResolvedValue({
+        solicitudId: 'sol-1',
+      });
+      repositoryMock.getClientIdBySolicitud.mockResolvedValue('client-1');
+
+      const res = await approveUseCase.execute({
+        reportId: 'insp-1',
+        approved: true,
+        approverId: 'approver-1',
+      });
+
+      expect(res).toEqual({
+        solicitudId: 'sol-1',
+        newStatus: 'INFORME_APROBADO',
+      });
+      expect(repositoryMock.approveInspectionReport).toHaveBeenCalledWith(
+        'insp-1',
+        true,
+        null,
+        'approver-1',
+      );
+      expect(changeRequestStatusMock).toHaveBeenCalledWith(
+        'sol-1',
+        'INFORME_APROBADO',
+        'approver-1',
+        'Informe técnico aprobado — factibilidad confirmada',
+      );
+      expect(notifyInformeAprobado).toHaveBeenCalledWith('client-1', 'sol-1');
     });
   });
 });

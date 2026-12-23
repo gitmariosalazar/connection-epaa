@@ -1,4 +1,4 @@
-import { Controller, Post, Put } from '@nestjs/common';
+import { Controller, Get, Param, Post, Put } from '@nestjs/common';
 import { DeleteConnectionDocumentUseCase } from '../../application/usecases/DeleteConnectionDocumentUseCase';
 import { UpdateConnectionDocumentUseCase } from '../../application/usecases/UpdateConnectionDocumentUseCase';
 import { GetConnectionDocumentByIdUseCase } from '../../application/usecases/GetConnectionDocumentByIdUseCase';
@@ -6,10 +6,12 @@ import { FindAllConnectionDocumentsUseCase } from '../../application/usecases/Fi
 import { CreateConnectionDocumentUseCase } from '../../application/usecases/CreateConnectionDocumentUseCase';
 import { FindAllConnectionDocumentsByClientIdUseCase } from '../../application/usecases/FindAllConnectionDocumentsByClientIdUseCase';
 import { FindAllConnectionDocumentsByRequestIdUseCase } from '../../application/usecases/FindAllConnectionDocumentsByRequestIdUseCase';
+import { GetCategorizedDocumentDossierUseCase } from '../../application/usecases/GetCategorizedDocumentDossierUseCase';
 import { MessagePattern, Payload } from '@nestjs/microservices';
 import { CreateConnectionDocumentRequest } from '../../application/dto/request/create-connection-document.request';
 import { UpdateConnectionDocumentRequest } from '../../application/dto/request/update-connection-document.request';
 import { ConnectionDocumentResponse } from '../../application/dto/response/connection-document.response';
+import type { CategorizedDocumentDossier } from '../../domain/models/categorized-dossier.model';
 
 @Controller('connection-documents')
 export class ConnectionDocumentController {
@@ -21,6 +23,7 @@ export class ConnectionDocumentController {
     private readonly deleteConnectionDocumentUseCase: DeleteConnectionDocumentUseCase,
     private readonly findAllConnectionDocumentsByClientIdUseCase: FindAllConnectionDocumentsByClientIdUseCase,
     private readonly findAllConnectionDocumentsByRequestIdUseCase: FindAllConnectionDocumentsByRequestIdUseCase,
+    private readonly getCategorizedDocumentDossierUseCase: GetCategorizedDocumentDossierUseCase,
   ) {}
 
   @Post('create')
@@ -89,6 +92,20 @@ export class ConnectionDocumentController {
       payload.limit,
       payload.offset,
     );
+  }
+
+  @Get('solicitud/:solicitudIdOrNumber/expediente')
+  @MessagePattern('connection-documents.get_categorized_dossier')
+  async getCategorizedDocumentDossier(
+    @Payload()
+    payload: { solicitudIdOrNumber?: string } | string,
+    @Param('solicitudIdOrNumber') paramKey?: string,
+  ): Promise<CategorizedDocumentDossier> {
+    const key =
+      typeof payload === 'string'
+        ? payload
+        : (payload?.solicitudIdOrNumber ?? paramKey ?? '');
+    return await this.getCategorizedDocumentDossierUseCase.execute(key);
   }
 
   @MessagePattern('connection-documents.delete')

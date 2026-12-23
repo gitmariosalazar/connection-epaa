@@ -45,12 +45,18 @@ export interface ExpedienteResponse {
   costoTotal: number | null;
   informeAprobado: boolean | null;
   motivoRechazo: string | null;
+  urlInformeFirmado: string | null;
   // Contrato
   contratoId: string | null;
   numeroContrato: string | null;
   estadoFirma: string | null;
   valorTotal: number | null;
   urlContratoFirmado: string | null;
+  urlContratoAguaGenerado: string | null;
+  urlContratoCanalizacionGenerado: string | null;
+  urlContratoAguaFirmado: string | null;
+  urlContratoCanalizacionFirmado: string | null;
+  observacionFirma: string | null;
   // Registro catastral
   numeroCuenta: string | null;
   numeroMedidor: string | null;

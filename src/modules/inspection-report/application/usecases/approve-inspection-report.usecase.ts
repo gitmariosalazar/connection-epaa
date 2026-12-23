@@ -20,6 +20,24 @@ export class ApproveInspectionReportUseCase {
   async execute(
     dto: ApproveInspectionReportDto,
   ): Promise<{ solicitudId: string; newStatus: string }> {
+    const existingSignedState =
+      await this.repository.getSignedReportUrlByReportId(dto.reportId);
+
+    if (!existingSignedState) {
+      throw new RpcException({
+        message: `Informe ${dto.reportId} no encontrado`,
+        statusCode: statusCode.NOT_FOUND,
+      });
+    }
+
+    if (!existingSignedState.signedReportUrl?.trim()) {
+      throw new RpcException({
+        message:
+          'Debe cargar la solicitud/informe técnico PDF firmado antes de emitir el dictamen.',
+        statusCode: statusCode.BAD_REQUEST,
+      });
+    }
+
     const result = await this.repository.approveInspectionReport(
       dto.reportId,
       dto.approved,

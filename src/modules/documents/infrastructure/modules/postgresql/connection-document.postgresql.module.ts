@@ -10,8 +10,11 @@ import { UpdateConnectionDocumentUseCase } from '../../../application/usecases/U
 import { GetConnectionDocumentByIdUseCase } from '../../../application/usecases/GetConnectionDocumentByIdUseCase';
 import { FindAllConnectionDocumentsUseCase } from '../../../application/usecases/FindAllConnectionDocumentsUseCase';
 import { CreateConnectionDocumentUseCase } from '../../../application/usecases/CreateConnectionDocumentUseCase';
+import { GetCategorizedDocumentDossierUseCase } from '../../../application/usecases/GetCategorizedDocumentDossierUseCase';
 import { UploadFileService } from '../../../application/services/upload-file.service';
 import { LocalFileStorageService } from '../../services/storage/local-file-storage.service';
+import { SOLICITUD_DOSSIER_READ_REPOSITORY } from '../../../domain/contracts/dossier-read.interface.repository';
+import { SolicitudDossierReadPostgreSQLPersistence } from '../../repositories/postgresql/persistence/solicitud-dossier-read.postgresql.persistence';
 
 @Module({
   imports: [KafkaServiceModule, DatabasePersistenceModule],
@@ -24,10 +27,15 @@ import { LocalFileStorageService } from '../../services/storage/local-file-stora
     DeleteConnectionDocumentUseCase,
     FindAllConnectionDocumentsByClientIdUseCase,
     FindAllConnectionDocumentsByRequestIdUseCase,
+    GetCategorizedDocumentDossierUseCase,
     UploadFileService,
     {
       provide: 'InterfaceConnectionDocumentRepository',
       useClass: ConnectionDocumentPostgreSQLPersistence,
+    },
+    {
+      provide: SOLICITUD_DOSSIER_READ_REPOSITORY,
+      useClass: SolicitudDossierReadPostgreSQLPersistence,
     },
     {
       provide: 'InterfaceFileStorageService',

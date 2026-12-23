@@ -10,6 +10,8 @@
  *   3. fn_cambiar_estado_solicitud(id, 'DOCS_SUBMITTED', ...)
  */
 
+import type { SolicitudIntakeChannel } from '../../../domain/policies/solicitud-intake-channel.policy';
+
 export type SolicitudPersonType = 'NATURAL' | 'JURIDICA';
 
 export type SolicitudConnectionType =
@@ -70,6 +72,8 @@ export class SubmitSolicitudWithDocumentsRequestDto {
     public readonly documents: readonly SubmitDocumentItem[],
     public readonly requestTypeId?: number,
     public readonly acometidaId?: string | null,
+    /** Canal de ingreso opcional (`PRESENCIAL` desde ventanilla o `PORTAL_WEB` desde portal ciudadano). */
+    public readonly intakeChannel?: SolicitudIntakeChannel,
   ) {}
 }
 
@@ -87,6 +91,10 @@ export interface SubmitSolicitudWithDocumentsResponseDto {
   readonly documentosInsertados: number;
   /** UUID del analista asignado por round-robin. null si no hay analistas activos. */
   readonly analistaId: string | null;
+  /** UUID real de `public.cliente_usuario` del ciudadano (null si ingresó en ventanilla sin cuenta web). */
+  readonly clienteUsuarioId?: string | null;
+  /** Canal efectivo de ingreso resuelto en dominio (`PRESENCIAL` | `PORTAL_WEB`). */
+  readonly intakeChannel?: SolicitudIntakeChannel;
 }
 
 /** Alias retrocompatible para consumidores existentes. */

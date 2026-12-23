@@ -55,11 +55,17 @@ export interface ExpedienteSqlResult {
   costo_total: number | string | null;
   informe_aprobado: boolean | null;
   motivo_rechazo: string | null;
+  url_informe_firmado?: string | null;
   id_contrato: string | null;
   numero_contrato: string | null;
   estado_firma: string | null;
   valor_total: number | string | null;
   url_contrato_firmado: string | null;
+  url_contrato_agua_generado?: string | null;
+  url_contrato_canalizacion_generado?: string | null;
+  url_contrato_agua_firmado?: string | null;
+  url_contrato_canalizacion_firmado?: string | null;
+  observacion_firma?: string | null;
   numero_cuenta: string | null;
   numero_medidor: string | null;
   servicio_activo: boolean | null;

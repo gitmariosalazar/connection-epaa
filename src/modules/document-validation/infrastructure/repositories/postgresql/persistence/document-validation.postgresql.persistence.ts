@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { DatabaseAbstract } from '../../../../../../shared/connections/database/abstract/abstract.database';
+import { CLIENT_RECIPIENT_BY_SOLICITUD_SQL } from '../../../../../../shared/persistence/client-recipient.query';
 import { InterfaceDocumentValidationRepository } from '../../../../domain/contracts/document-validation.interface.repository';
 import { DocumentValidationModel } from '../../../../domain/schemas/models/DocumentValidationModel';
 
@@ -178,10 +179,7 @@ export class DocumentValidationPostgreSQLPersistence implements InterfaceDocumen
 
   async getClientIdBySolicitud(solicitudId: string): Promise<string | null> {
     const result = await this.databaseService.query<{ user_id: string }>(
-      `SELECT COALESCE(cu.cliente_usuario_id::text, s.id_usuario::text, s.id_cliente) AS user_id
-       FROM tramites.solicitud s
-       LEFT JOIN public.cliente_usuario cu ON cu.cliente_id = s.id_cliente AND cu.deleted_at IS NULL
-       WHERE s.id_solicitud = $1`,
+      CLIENT_RECIPIENT_BY_SOLICITUD_SQL,
       [solicitudId],
     );
     return result.length > 0 ? result[0].user_id : null;
