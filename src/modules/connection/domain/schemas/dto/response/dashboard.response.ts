@@ -2,6 +2,7 @@ export interface DashboardSummaryStats {
   total_universo: number;
   pct_progreso_total: number;
   actualizaciones_hoy: number;
+  actualizaciones_en_rango: number;
 }
 
 export interface DashboardHistoryItem {
@@ -79,6 +80,7 @@ export interface DashboardSectorAdvanceItem {
   medidoresActualizados: number;
   conUbicacionRuta: number;
   actualizadasEnFecha: number;
+  actualizadasEnRango: number;
 }
 
 export interface DashboardFacadeCoverage {
@@ -92,6 +94,7 @@ export interface DashboardMeterUpdateProgress {
   pendientes: number;
   porcentaje_actualizados: number;
   actualizados_en_fecha: number;
+  actualizados_en_rango: number;
 }
 
 export interface DashboardRouteLocationCoverage {

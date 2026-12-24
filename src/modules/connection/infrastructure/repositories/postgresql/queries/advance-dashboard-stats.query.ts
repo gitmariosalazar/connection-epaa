@@ -63,46 +63,104 @@ acometida_filtrada AS (
     WHERE (p.filtro_sector IS NULL OR a.sector = p.filtro_sector)
       AND (p.filtro_zona_id IS NULL OR a.zona_id = p.filtro_zona_id)
 ),
+cte_clientes_en_alcance AS (
+    SELECT DISTINCT cliente_id FROM acometida_filtrada
+),
+cte_contactos_ventana AS (${buildClientContactEventsSubquery({
+  startTsExpr: 'p.ventana_inicio_ts',
+  endTsExpr: 'p.ventana_fin_ts',
+  telefonoExtraPredicate: `AND (
+          (p.filtro_sector IS NULL AND p.filtro_zona_id IS NULL)
+          OR EXISTS (
+              SELECT 1
+              FROM cte_clientes_en_alcance ca
+              WHERE ca.cliente_id = t.cliente_id
+          )
+      )`,
+  correoExtraPredicate: `AND (
+          (p.filtro_sector IS NULL AND p.filtro_zona_id IS NULL)
+          OR EXISTS (
+              SELECT 1
+              FROM cte_clientes_en_alcance ca
+              WHERE ca.cliente_id = ce.cliente_id
+          )
+      )`,
+})}
+),
+cte_contacto_resumen_cliente AS (
+    SELECT
+        cv.cliente_id,
+        MAX(cv.fecha_evento) FILTER (
+            WHERE cv.fecha_evento >= p.ref_inicio_ts
+              AND cv.fecha_evento < p.ref_fin_ts
+        ) AS max_contacto_en_fecha,
+        MAX(cv.fecha_evento) FILTER (
+            WHERE cv.fecha_evento >= p.rango_inicio_ts
+              AND cv.fecha_evento < p.rango_fin_ts
+        ) AS max_contacto_en_rango,
+        MAX(cv.fecha_evento) FILTER (
+            WHERE cv.fecha_evento >= p.hist_inicio_ts
+              AND cv.fecha_evento < p.hist_fin_ts
+        ) AS max_contacto_en_historico
+    FROM cte_contactos_ventana cv
+    CROSS JOIN params p
+    GROUP BY cv.cliente_id
+),
 data_avance AS (
-    SELECT v.*
+    SELECT
+        v.*,
+        (
+            (v.ultima_modificacion_global >= p.ref_inicio_ts
+             AND v.ultima_modificacion_global < p.ref_fin_ts)
+            OR cc.max_contacto_en_fecha IS NOT NULL
+        ) AS modificada_en_fecha,
+        (
+            (v.ultima_modificacion_global >= p.rango_inicio_ts
+             AND v.ultima_modificacion_global < p.rango_fin_ts)
+            OR cc.max_contacto_en_rango IS NOT NULL
+        ) AS modificada_en_rango,
+        GREATEST(
+            v.ultima_modificacion_global,
+            cc.max_contacto_en_historico
+        ) AS ultima_modificacion_efectiva
     FROM public.vw_avance_actualizacion_acometidas v
     JOIN acometida_filtrada af ON af.acometida_id = v.acometida_id
+    LEFT JOIN cte_contacto_resumen_cliente cc ON cc.cliente_id = v.cliente_id
+    CROSS JOIN params p
 ),
 cte_resumen AS (
     SELECT
         COUNT(*)::int AS total_universo,
         COALESCE(ROUND(AVG(da.actualizacion_completa::int) * 100, 1), 0)::float AS pct_progreso_total,
         COUNT(*) FILTER (
-            WHERE da.ultima_modificacion_global >= p.ref_inicio_ts
-              AND da.ultima_modificacion_global < p.ref_fin_ts
-        )::int AS actualizaciones_hoy
+            WHERE da.modificada_en_fecha
+        )::int AS actualizaciones_hoy,
+        COUNT(*) FILTER (
+            WHERE da.modificada_en_rango
+        )::int AS actualizaciones_en_rango
     FROM data_avance da
-    CROSS JOIN params p
 ),
 cte_avance_completas_fecha AS (
     SELECT
         COUNT(*) FILTER (
             WHERE da.actualizacion_completa = true
-              AND da.ultima_modificacion_global >= p.ref_inicio_ts
-              AND da.ultima_modificacion_global < p.ref_fin_ts
+              AND da.modificada_en_fecha
         )::int AS completas_en_fecha,
         COUNT(*) FILTER (
             WHERE da.actualizacion_completa = true
-              AND da.ultima_modificacion_global >= p.rango_inicio_ts
-              AND da.ultima_modificacion_global < p.rango_fin_ts
+              AND da.modificada_en_rango
         )::int AS completas_en_rango
     FROM data_avance da
-    CROSS JOIN params p
 ),
 cte_historico AS (
     SELECT
-        (da.ultima_modificacion_global AT TIME ZONE '${DASHBOARD_TIMEZONE}')::date::text AS fecha,
+        (da.ultima_modificacion_efectiva AT TIME ZONE '${DASHBOARD_TIMEZONE}')::date::text AS fecha,
         COUNT(*)::int AS registros_completados
     FROM data_avance da
     CROSS JOIN params p
     WHERE da.actualizacion_completa = true
-      AND da.ultima_modificacion_global >= p.hist_inicio_ts
-      AND da.ultima_modificacion_global < p.hist_fin_ts
+      AND da.ultima_modificacion_efectiva >= p.hist_inicio_ts
+      AND da.ultima_modificacion_efectiva < p.hist_fin_ts
     GROUP BY 1
     ORDER BY 1 ASC
 ),
@@ -201,45 +259,6 @@ cte_metricas_acometida AS (
     FROM acometida_filtrada a
     LEFT JOIN public.cat_estados_acometida est ON a.estado_id = est.id_estado
     CROSS JOIN params p
-),
-cte_clientes_en_alcance AS (
-    SELECT DISTINCT cliente_id FROM acometida_filtrada
-),
-cte_contactos_ventana AS (${buildClientContactEventsSubquery({
-  startTsExpr: 'p.ventana_inicio_ts',
-  endTsExpr: 'p.ventana_fin_ts',
-  telefonoExtraPredicate: `AND (
-          (p.filtro_sector IS NULL AND p.filtro_zona_id IS NULL)
-          OR EXISTS (
-              SELECT 1
-              FROM cte_clientes_en_alcance ca
-              WHERE ca.cliente_id = t.cliente_id
-          )
-      )`,
-  correoExtraPredicate: `AND (
-          (p.filtro_sector IS NULL AND p.filtro_zona_id IS NULL)
-          OR EXISTS (
-              SELECT 1
-              FROM cte_clientes_en_alcance ca
-              WHERE ca.cliente_id = ce.cliente_id
-          )
-      )`,
-})}
-),
-cte_contacto_resumen_cliente AS (
-    SELECT
-        cv.cliente_id,
-        MAX(cv.fecha_evento) FILTER (
-            WHERE cv.fecha_evento >= p.ref_inicio_ts
-              AND cv.fecha_evento < p.ref_fin_ts
-        ) AS max_contacto_en_fecha,
-        MAX(cv.fecha_evento) FILTER (
-            WHERE cv.fecha_evento >= p.rango_inicio_ts
-              AND cv.fecha_evento < p.rango_fin_ts
-        ) AS max_contacto_en_rango
-    FROM cte_contactos_ventana cv
-    CROSS JOIN params p
-    GROUP BY cv.cliente_id
 ),
 cte_ultima_actualizacion_contacto AS (
     SELECT
@@ -574,10 +593,10 @@ cte_por_sectores AS (
         COALESCE(ROUND(AVG(CASE WHEN a.tiene_fachada IS TRUE THEN 1 ELSE 0 END) * 100, 1), 0)::float AS "porcentajeFachada",
         COALESCE(SUM(CASE WHEN a.estado_actualizacion IS TRUE THEN 1 ELSE 0 END), 0)::int AS "medidoresActualizados",
         COALESCE(SUM(CASE WHEN a.ubicacion_ruta IS NOT NULL THEN 1 ELSE 0 END), 0)::int AS "conUbicacionRuta",
-        COALESCE(SUM(CASE WHEN a.updated_at >= p.ref_inicio_ts AND a.updated_at < p.ref_fin_ts THEN 1 ELSE 0 END), 0)::int AS "actualizadasEnFecha"
+        COALESCE(SUM(CASE WHEN da.modificada_en_fecha THEN 1 ELSE 0 END), 0)::int AS "actualizadasEnFecha",
+        COALESCE(SUM(CASE WHEN da.modificada_en_rango THEN 1 ELSE 0 END), 0)::int AS "actualizadasEnRango"
     FROM acometida_filtrada a
     JOIN data_avance da ON a.acometida_id = da.acometida_id
-    CROSS JOIN params p
     GROUP BY a.sector
     ORDER BY a.sector ASC
 )
@@ -653,7 +672,8 @@ SELECT jsonb_build_object(
             'actualizados', medidores_actualizados,
             'pendientes', medidores_pendientes,
             'porcentaje_actualizados', porcentaje_medidores_actualizados,
-            'actualizados_en_fecha', medidores_actualizados_en_fecha
+            'actualizados_en_fecha', medidores_actualizados_en_fecha,
+            'actualizados_en_rango', medidores_actualizados_en_rango
         ) FROM cte_metricas_acometida
     ),
 

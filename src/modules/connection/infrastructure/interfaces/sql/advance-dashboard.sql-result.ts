@@ -2,6 +2,7 @@ export interface RawDashboardSummaryStats {
   total_universo?: number | string | null;
   pct_progreso_total?: number | string | null;
   actualizaciones_hoy?: number | string | null;
+  actualizaciones_en_rango?: number | string | null;
 }
 
 export interface RawDashboardHistoryItem {
@@ -79,6 +80,7 @@ export interface RawDashboardSectorAdvanceItem {
   medidoresActualizados?: number | string | null;
   conUbicacionRuta?: number | string | null;
   actualizadasEnFecha?: number | string | null;
+  actualizadasEnRango?: number | string | null;
 }
 
 export interface RawDashboardFacadeCoverage {
@@ -92,6 +94,7 @@ export interface RawDashboardMeterUpdateProgress {
   pendientes?: number | string | null;
   porcentaje_actualizados?: number | string | null;
   actualizados_en_fecha?: number | string | null;
+  actualizados_en_rango?: number | string | null;
 }
 
 export interface RawDashboardRouteLocationCoverage {

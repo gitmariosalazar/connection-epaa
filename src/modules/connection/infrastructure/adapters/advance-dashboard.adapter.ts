@@ -37,6 +37,15 @@ export class AdvanceDashboardAdapter {
         actualizaciones_hoy: AdvanceDashboardAdapter.toNumber(
           raw.resumen?.actualizaciones_hoy,
         ),
+        actualizaciones_en_rango:
+          raw.resumen?.actualizaciones_en_rango !== undefined &&
+          raw.resumen?.actualizaciones_en_rango !== null
+            ? AdvanceDashboardAdapter.toNumber(
+                raw.resumen.actualizaciones_en_rango,
+              )
+            : AdvanceDashboardAdapter.toNumber(
+                raw.resumen?.actualizaciones_hoy,
+              ),
       },
       historico: (raw.historico ?? []).map((item) => ({
         fecha: AdvanceDashboardAdapter.toString(item.fecha),
@@ -134,6 +143,11 @@ export class AdvanceDashboardAdapter {
         actualizadasEnFecha: AdvanceDashboardAdapter.toNumber(
           item.actualizadasEnFecha,
         ),
+        actualizadasEnRango:
+          item.actualizadasEnRango !== undefined &&
+          item.actualizadasEnRango !== null
+            ? AdvanceDashboardAdapter.toNumber(item.actualizadasEnRango)
+            : AdvanceDashboardAdapter.toNumber(item.actualizadasEnFecha),
       })),
       coberturaFachadas: {
         con_fachada: AdvanceDashboardAdapter.toNumber(
@@ -159,6 +173,21 @@ export class AdvanceDashboardAdapter {
         actualizados_en_fecha: AdvanceDashboardAdapter.toNumber(
           raw.actualizacionMedidores?.actualizados_en_fecha,
         ),
+        actualizados_en_rango:
+          raw.actualizacionMedidores?.actualizados_en_rango !== undefined &&
+          raw.actualizacionMedidores?.actualizados_en_rango !== null
+            ? AdvanceDashboardAdapter.toNumber(
+                raw.actualizacionMedidores.actualizados_en_rango,
+              )
+            : raw.avancePorFecha?.enRango?.medidoresActualizados !==
+                  undefined &&
+                raw.avancePorFecha?.enRango?.medidoresActualizados !== null
+              ? AdvanceDashboardAdapter.toNumber(
+                  raw.avancePorFecha.enRango.medidoresActualizados,
+                )
+              : AdvanceDashboardAdapter.toNumber(
+                  raw.actualizacionMedidores?.actualizados_en_fecha,
+                ),
       },
       coberturaUbicacionRuta: {
         con_ubicacion_ruta: AdvanceDashboardAdapter.toNumber(

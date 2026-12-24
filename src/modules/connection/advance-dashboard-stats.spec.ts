@@ -231,6 +231,18 @@ describe('Advance Dashboard Stats & Drill-down (Clean Architecture & SOLID)', ()
       expect(ADVANCE_DASHBOARD_STATS_POSTGRES_QUERY).toContain(
         'max_contacto_en_rango',
       );
+      expect(ADVANCE_DASHBOARD_STATS_POSTGRES_QUERY).toContain(
+        'actualizaciones_en_rango',
+      );
+      expect(ADVANCE_DASHBOARD_STATS_POSTGRES_QUERY).toContain(
+        'actualizadasEnRango',
+      );
+      expect(ADVANCE_DASHBOARD_STATS_POSTGRES_QUERY).toContain(
+        'actualizados_en_rango',
+      );
+      expect(ADVANCE_DASHBOARD_STATS_POSTGRES_QUERY).toContain(
+        'modificada_en_rango',
+      );
 
       // Query 2: drill-down uses index-friendly candidate UNIONs and in-range effective_updated_at
       expect(DASHBOARD_UPDATED_RECORDS_POSTGRES_QUERY).toContain(
@@ -301,8 +313,35 @@ describe('Advance Dashboard Stats & Drill-down (Clean Architecture & SOLID)', ()
           resumen: {
             total_universo: 50,
             pct_progreso_total: 80,
-            actualizaciones_hoy: 5,
+            actualizaciones_hoy: 0,
+            actualizaciones_en_rango: 24,
           },
+          actualizacionMedidores: {
+            actualizados: 30,
+            pendientes: 20,
+            porcentaje_actualizados: 60,
+            actualizados_en_fecha: 0,
+            actualizados_en_rango: 11,
+          },
+          porSectores: [
+            {
+              sector: 14,
+              total: 50,
+              totalActualizadas: 40,
+              pendientes: 10,
+              porcentaje: 80,
+              sinGeolocalizacion: 2,
+              sinPredio: 3,
+              sinCliente: 5,
+              conFachada: 35,
+              sinFachada: 15,
+              porcentajeFachada: 70,
+              medidoresActualizados: 30,
+              conUbicacionRuta: 28,
+              actualizadasEnFecha: 0,
+              actualizadasEnRango: 24,
+            },
+          ],
           coberturaFachadas: {
             con_fachada: 35,
             sin_fachada: 15,
@@ -340,6 +379,12 @@ describe('Advance Dashboard Stats & Drill-down (Clean Architecture & SOLID)', ()
       );
       expect(response.avancePorFecha.filtro.sector).toBe(14);
       expect(response.avancePorFecha.filtro.zonaId).toBe(1);
+      expect(response.resumen.actualizaciones_hoy).toBe(0);
+      expect(response.resumen.actualizaciones_en_rango).toBe(24);
+      expect(response.actualizacionMedidores.actualizados_en_fecha).toBe(0);
+      expect(response.actualizacionMedidores.actualizados_en_rango).toBe(11);
+      expect(response.porSectores[0].actualizadasEnFecha).toBe(0);
+      expect(response.porSectores[0].actualizadasEnRango).toBe(24);
     });
 
     it('marks tiene_fachada = true when facade photos are uploaded in updateConnectionBasic', async () => {
