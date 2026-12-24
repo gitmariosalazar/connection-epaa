@@ -1,6 +1,24 @@
+import {
+  DASHBOARD_TIMEZONE,
+  buildClientContactEventsSubquery,
+  buildEcuadorDayEndExclusiveTs,
+  buildEcuadorDayStartTs,
+} from './client-contact-activity.sql-fragment';
+
 /**
  * Parameterized PostgreSQL drill-down query for records updated within a date range
  * across acometida, ciudadano, empresa, and predio tables.
+ *
+ * Includes client contact activity from public.telefono and public.correo_electronico:
+ * creating or updating a phone or email surfaces the owning ciudadano or empresa
+ * once (deduplicated by primary key) using the latest in-range effective timestamp.
+ *
+ * Performance strategy:
+ *  - Uses sargable half-open timestamp intervals in all 6 tables so PostgreSQL
+ *    executes pure Index / Index-Only Scans without sequential scans.
+ *  - Separates candidate ID resolution (ciudadanos_candidatos / empresas_candidatas)
+ *    using UNION of indexed scans before primary-key lookups.
+ *  - Short-circuits contact scanning when entityFilter excludes clients or facadeFilter != 'all'.
  *
  * Parameters:
  *  $1::date - startDate     (YYYY-MM-DD, America/Guayaquil)
@@ -22,7 +40,62 @@ WITH params AS (
         $3::text AS entity_filter,
         $4::int AS filtro_sector,
         $5::text AS facade_filter,
-        $6::text AS search_pattern
+        $6::text AS search_pattern,
+        ${buildEcuadorDayStartTs('$1::date')} AS rango_inicio_ts,
+        ${buildEcuadorDayEndExclusiveTs('$2::date')} AS rango_fin_ts,
+        $1::date::timestamp AS rango_inicio_local,
+        ($2::date + 1)::timestamp AS rango_fin_local
+),
+contactos_en_rango AS (
+    SELECT
+        c.cliente_id,
+        MAX(c.fecha_evento) AS max_contacto_updated_at
+    FROM (${buildClientContactEventsSubquery({
+      startTsExpr: 'p.rango_inicio_ts',
+      endTsExpr: 'p.rango_fin_ts',
+      telefonoExtraPredicate: `AND p.entity_filter IN ('all', 'ciudadano', 'empresa')
+      AND p.facade_filter = 'all'`,
+      correoExtraPredicate: `AND p.entity_filter IN ('all', 'ciudadano', 'empresa')
+      AND p.facade_filter = 'all'`,
+    })}
+    ) c
+    GROUP BY c.cliente_id
+),
+ciudadanos_candidatos AS (
+    SELECT ci.ciudadano_id
+    FROM public.ciudadano ci
+    CROSS JOIN params p
+    WHERE p.entity_filter IN ('all', 'ciudadano')
+      AND p.facade_filter = 'all'
+      AND ci.updated_at IS NOT NULL
+      AND ci.updated_at >= p.rango_inicio_local
+      AND ci.updated_at < p.rango_fin_local
+
+    UNION
+
+    SELECT cr.cliente_id AS ciudadano_id
+    FROM contactos_en_rango cr
+    CROSS JOIN params p
+    WHERE p.entity_filter IN ('all', 'ciudadano')
+      AND p.facade_filter = 'all'
+),
+empresas_candidatas AS (
+    SELECT e.empresa_id
+    FROM public.empresa e
+    CROSS JOIN params p
+    WHERE p.entity_filter IN ('all', 'empresa')
+      AND p.facade_filter = 'all'
+      AND e.updated_at >= p.rango_inicio_ts
+      AND e.updated_at < p.rango_fin_ts
+
+    UNION
+
+    SELECT e.empresa_id
+    FROM contactos_en_rango cr
+    JOIN public.empresa e ON e.cliente_id = cr.cliente_id
+    CROSS JOIN params p
+    WHERE p.entity_filter IN ('all', 'empresa')
+      AND p.facade_filter = 'all'
 ),
 unified_records AS (
     -- 1. ACOMETIDA
@@ -54,7 +127,8 @@ unified_records AS (
     LEFT JOIN public.empresa e ON e.cliente_id = a.cliente_id
     CROSS JOIN params p
     WHERE p.entity_filter IN ('all', 'acometida')
-      AND (a.updated_at AT TIME ZONE 'America/Guayaquil')::date BETWEEN p.fecha_inicio AND p.fecha_fin
+      AND a.updated_at >= p.rango_inicio_ts
+      AND a.updated_at < p.rango_fin_ts
       AND (p.filtro_sector IS NULL OR a.sector = p.filtro_sector)
       AND (
           p.facade_filter = 'all'
@@ -74,7 +148,7 @@ unified_records AS (
 
     UNION ALL
 
-    -- 2. CIUDADANO
+    -- 2. CIUDADANO (incluye creacion/actualizacion de telefono o correo_electronico)
     SELECT
         'ciudadano'::text AS entity,
         ci.ciudadano_id::text AS record_id,
@@ -89,17 +163,27 @@ unified_records AS (
         NULL::boolean AS meter_updated,
         NULL::boolean AS has_route_location,
         CASE
-            WHEN ci.updated_at > (ci.created_at AT TIME ZONE 'America/Guayaquil') + INTERVAL '1 second' THEN 'ACTUALIZADO'
+            WHEN eff.effective_updated_at > ci.created_at + INTERVAL '1 second' THEN 'ACTUALIZADO'
             ELSE 'CREADO'
         END::text AS operation_type,
-        (ci.updated_at AT TIME ZONE 'America/Guayaquil') AS updated_at
-    FROM public.ciudadano ci
+        eff.effective_updated_at AS updated_at
+    FROM ciudadanos_candidatos cand
+    JOIN public.ciudadano ci ON ci.ciudadano_id = cand.ciudadano_id
+    LEFT JOIN contactos_en_rango cr ON cr.cliente_id = ci.ciudadano_id
     CROSS JOIN params p
-    WHERE p.entity_filter IN ('all', 'ciudadano')
-      AND p.facade_filter = 'all'
-      AND ci.updated_at IS NOT NULL
-      AND ci.updated_at::date BETWEEN p.fecha_inicio AND p.fecha_fin
-      AND (
+    CROSS JOIN LATERAL (
+        SELECT GREATEST(
+            CASE
+                WHEN ci.updated_at IS NOT NULL
+                 AND ci.updated_at >= p.rango_inicio_local
+                 AND ci.updated_at < p.rango_fin_local
+                THEN (ci.updated_at AT TIME ZONE '${DASHBOARD_TIMEZONE}')
+                ELSE NULL
+            END,
+            cr.max_contacto_updated_at
+        ) AS effective_updated_at
+    ) eff
+    WHERE (
           p.filtro_sector IS NULL
           OR EXISTS (
               SELECT 1
@@ -118,7 +202,7 @@ unified_records AS (
 
     UNION ALL
 
-    -- 3. EMPRESA
+    -- 3. EMPRESA (incluye creacion/actualizacion de telefono o correo_electronico)
     SELECT
         'empresa'::text AS entity,
         COALESCE(e.ruc, e.cliente_id)::text AS record_id,
@@ -133,16 +217,26 @@ unified_records AS (
         NULL::boolean AS meter_updated,
         NULL::boolean AS has_route_location,
         CASE
-            WHEN e.updated_at > e.created_at + INTERVAL '1 second' THEN 'ACTUALIZADO'
+            WHEN eff.effective_updated_at > e.created_at + INTERVAL '1 second' THEN 'ACTUALIZADO'
             ELSE 'CREADO'
         END::text AS operation_type,
-        e.updated_at AS updated_at
-    FROM public.empresa e
+        eff.effective_updated_at AS updated_at
+    FROM empresas_candidatas cand
+    JOIN public.empresa e ON e.empresa_id = cand.empresa_id
+    LEFT JOIN contactos_en_rango cr ON cr.cliente_id = e.cliente_id
     CROSS JOIN params p
-    WHERE p.entity_filter IN ('all', 'empresa')
-      AND p.facade_filter = 'all'
-      AND (e.updated_at AT TIME ZONE 'America/Guayaquil')::date BETWEEN p.fecha_inicio AND p.fecha_fin
-      AND (
+    CROSS JOIN LATERAL (
+        SELECT GREATEST(
+            CASE
+                WHEN e.updated_at >= p.rango_inicio_ts
+                 AND e.updated_at < p.rango_fin_ts
+                THEN e.updated_at
+                ELSE NULL
+            END,
+            cr.max_contacto_updated_at
+        ) AS effective_updated_at
+    ) eff
+    WHERE (
           p.filtro_sector IS NULL
           OR EXISTS (
               SELECT 1
@@ -180,13 +274,14 @@ unified_records AS (
             WHEN pr.updated_at > pr.created_at + INTERVAL '1 second' THEN 'ACTUALIZADO'
             ELSE 'CREADO'
         END::text AS operation_type,
-        (pr.updated_at AT TIME ZONE 'America/Guayaquil') AS updated_at
+        (pr.updated_at AT TIME ZONE '${DASHBOARD_TIMEZONE}') AS updated_at
     FROM public.predio pr
     CROSS JOIN params p
     WHERE p.entity_filter IN ('all', 'predio')
       AND p.facade_filter = 'all'
       AND pr.updated_at IS NOT NULL
-      AND pr.updated_at::date BETWEEN p.fecha_inicio AND p.fecha_fin
+      AND pr.updated_at >= p.rango_inicio_local
+      AND pr.updated_at < p.rango_fin_local
       AND (
           p.filtro_sector IS NULL
           OR pr.sector = p.filtro_sector::text

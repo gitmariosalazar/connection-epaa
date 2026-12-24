@@ -1,5 +1,23 @@
+import {
+  DASHBOARD_TIMEZONE,
+  buildClientContactEventsSubquery,
+  buildEcuadorDayEndExclusiveTs,
+  buildEcuadorDayStartTs,
+  buildLatestClientContactTimestampExpr,
+} from './client-contact-activity.sql-fragment';
+
 /**
  * Consolidated PostgreSQL query for the Connections Advancement Dashboard.
+ *
+ * Includes client contact activity from public.telefono and public.correo_electronico:
+ * creating or updating a phone or email counts as an update to the corresponding
+ * public.ciudadano or public.empresa (deduplicated per client and per day).
+ *
+ * Performance strategy:
+ *  - Precomputes sargable America/Guayaquil half-open timestamp bounds in params
+ *    so PostgreSQL can perform Index / Index-Only Scans instead of wrapping
+ *    indexed timestamp columns in AT TIME ZONE / ::date functions.
+ *  - Restricts contact event scanning to the active query date window.
  *
  * Parameters:
  *  $1::date - referenceDate    (YYYY-MM-DD, America/Guayaquil)
@@ -22,7 +40,21 @@ WITH params AS (
         $4::date AS historico_inicio,
         $5::date AS historico_fin,
         $6::int AS filtro_sector,
-        $7::int AS filtro_zona_id
+        $7::int AS filtro_zona_id,
+        ${buildEcuadorDayStartTs('$1::date')} AS ref_inicio_ts,
+        ${buildEcuadorDayEndExclusiveTs('$1::date')} AS ref_fin_ts,
+        ${buildEcuadorDayStartTs('$2::date')} AS rango_inicio_ts,
+        ${buildEcuadorDayEndExclusiveTs('$3::date')} AS rango_fin_ts,
+        ${buildEcuadorDayStartTs('$4::date')} AS hist_inicio_ts,
+        ${buildEcuadorDayEndExclusiveTs('$5::date')} AS hist_fin_ts,
+        ${buildEcuadorDayStartTs('LEAST($1::date, $2::date, $4::date)')} AS ventana_inicio_ts,
+        ${buildEcuadorDayEndExclusiveTs('GREATEST($1::date, $3::date, $5::date)')} AS ventana_fin_ts,
+        $1::date::timestamp AS ref_inicio_local,
+        ($1::date + 1)::timestamp AS ref_fin_local,
+        $2::date::timestamp AS rango_inicio_local,
+        ($3::date + 1)::timestamp AS rango_fin_local,
+        $4::date::timestamp AS hist_inicio_local,
+        ($5::date + 1)::timestamp AS hist_fin_local
 ),
 acometida_filtrada AS (
     SELECT a.*
@@ -41,7 +73,8 @@ cte_resumen AS (
         COUNT(*)::int AS total_universo,
         COALESCE(ROUND(AVG(da.actualizacion_completa::int) * 100, 1), 0)::float AS pct_progreso_total,
         COUNT(*) FILTER (
-            WHERE (da.ultima_modificacion_global AT TIME ZONE 'America/Guayaquil')::date = p.fecha_referencia
+            WHERE da.ultima_modificacion_global >= p.ref_inicio_ts
+              AND da.ultima_modificacion_global < p.ref_fin_ts
         )::int AS actualizaciones_hoy
     FROM data_avance da
     CROSS JOIN params p
@@ -50,23 +83,26 @@ cte_avance_completas_fecha AS (
     SELECT
         COUNT(*) FILTER (
             WHERE da.actualizacion_completa = true
-              AND (da.ultima_modificacion_global AT TIME ZONE 'America/Guayaquil')::date = p.fecha_referencia
+              AND da.ultima_modificacion_global >= p.ref_inicio_ts
+              AND da.ultima_modificacion_global < p.ref_fin_ts
         )::int AS completas_en_fecha,
         COUNT(*) FILTER (
             WHERE da.actualizacion_completa = true
-              AND (da.ultima_modificacion_global AT TIME ZONE 'America/Guayaquil')::date BETWEEN p.fecha_inicio AND p.fecha_fin
+              AND da.ultima_modificacion_global >= p.rango_inicio_ts
+              AND da.ultima_modificacion_global < p.rango_fin_ts
         )::int AS completas_en_rango
     FROM data_avance da
     CROSS JOIN params p
 ),
 cte_historico AS (
     SELECT
-        (da.ultima_modificacion_global AT TIME ZONE 'America/Guayaquil')::date::text AS fecha,
+        (da.ultima_modificacion_global AT TIME ZONE '${DASHBOARD_TIMEZONE}')::date::text AS fecha,
         COUNT(*)::int AS registros_completados
     FROM data_avance da
     CROSS JOIN params p
     WHERE da.actualizacion_completa = true
-      AND (da.ultima_modificacion_global AT TIME ZONE 'America/Guayaquil')::date BETWEEN p.historico_inicio AND p.historico_fin
+      AND da.ultima_modificacion_global >= p.hist_inicio_ts
+      AND da.ultima_modificacion_global < p.hist_fin_ts
     GROUP BY 1
     ORDER BY 1 ASC
 ),
@@ -141,8 +177,8 @@ cte_metricas_acometida AS (
         COALESCE(SUM(CASE WHEN a.estado_actualizacion IS TRUE THEN 1 ELSE 0 END), 0)::int AS medidores_actualizados,
         COALESCE(SUM(CASE WHEN a.estado_actualizacion IS NOT TRUE THEN 1 ELSE 0 END), 0)::int AS medidores_pendientes,
         COALESCE(ROUND(AVG(CASE WHEN a.estado_actualizacion IS TRUE THEN 1 ELSE 0 END) * 100, 1), 0)::float AS porcentaje_medidores_actualizados,
-        COALESCE(SUM(CASE WHEN a.fecha_actualizacion_medidor IS NOT NULL AND (a.fecha_actualizacion_medidor AT TIME ZONE 'America/Guayaquil')::date = p.fecha_referencia THEN 1 ELSE 0 END), 0)::int AS medidores_actualizados_en_fecha,
-        COALESCE(SUM(CASE WHEN a.fecha_actualizacion_medidor IS NOT NULL AND (a.fecha_actualizacion_medidor AT TIME ZONE 'America/Guayaquil')::date BETWEEN p.fecha_inicio AND p.fecha_fin THEN 1 ELSE 0 END), 0)::int AS medidores_actualizados_en_rango,
+        COALESCE(SUM(CASE WHEN a.fecha_actualizacion_medidor IS NOT NULL AND a.fecha_actualizacion_medidor >= p.ref_inicio_ts AND a.fecha_actualizacion_medidor < p.ref_fin_ts THEN 1 ELSE 0 END), 0)::int AS medidores_actualizados_en_fecha,
+        COALESCE(SUM(CASE WHEN a.fecha_actualizacion_medidor IS NOT NULL AND a.fecha_actualizacion_medidor >= p.rango_inicio_ts AND a.fecha_actualizacion_medidor < p.rango_fin_ts THEN 1 ELSE 0 END), 0)::int AS medidores_actualizados_en_rango,
 
         -- Cobertura de Ubicacion de Ruta
         COALESCE(SUM(CASE WHEN a.ubicacion_ruta IS NOT NULL THEN 1 ELSE 0 END), 0)::int AS con_ubicacion_ruta,
@@ -150,17 +186,17 @@ cte_metricas_acometida AS (
         COALESCE(ROUND(AVG(CASE WHEN a.ubicacion_ruta IS NOT NULL THEN 1 ELSE 0 END) * 100, 1), 0)::float AS porcentaje_ubicacion_ruta,
 
         -- Avance por Fecha en Acometida (total, nuevos vs modificados)
-        COALESCE(SUM(CASE WHEN (a.updated_at AT TIME ZONE 'America/Guayaquil')::date = p.fecha_referencia THEN 1 ELSE 0 END), 0)::int AS acometidas_en_fecha,
-        COALESCE(SUM(CASE WHEN (a.updated_at AT TIME ZONE 'America/Guayaquil')::date BETWEEN p.fecha_inicio AND p.fecha_fin THEN 1 ELSE 0 END), 0)::int AS acometidas_en_rango,
-        COALESCE(SUM(CASE WHEN (a.created_at AT TIME ZONE 'America/Guayaquil')::date = p.fecha_referencia THEN 1 ELSE 0 END), 0)::int AS acometidas_nuevos_en_fecha,
-        COALESCE(SUM(CASE WHEN (a.updated_at AT TIME ZONE 'America/Guayaquil')::date = p.fecha_referencia AND a.updated_at > a.created_at + INTERVAL '1 second' THEN 1 ELSE 0 END), 0)::int AS acometidas_modificados_en_fecha,
-        COALESCE(SUM(CASE WHEN (a.created_at AT TIME ZONE 'America/Guayaquil')::date BETWEEN p.fecha_inicio AND p.fecha_fin THEN 1 ELSE 0 END), 0)::int AS acometidas_nuevos_en_rango,
-        COALESCE(SUM(CASE WHEN (a.updated_at AT TIME ZONE 'America/Guayaquil')::date BETWEEN p.fecha_inicio AND p.fecha_fin AND a.updated_at > a.created_at + INTERVAL '1 second' THEN 1 ELSE 0 END), 0)::int AS acometidas_modificados_en_rango,
+        COALESCE(SUM(CASE WHEN a.updated_at >= p.ref_inicio_ts AND a.updated_at < p.ref_fin_ts THEN 1 ELSE 0 END), 0)::int AS acometidas_en_fecha,
+        COALESCE(SUM(CASE WHEN a.updated_at >= p.rango_inicio_ts AND a.updated_at < p.rango_fin_ts THEN 1 ELSE 0 END), 0)::int AS acometidas_en_rango,
+        COALESCE(SUM(CASE WHEN a.created_at >= p.ref_inicio_ts AND a.created_at < p.ref_fin_ts THEN 1 ELSE 0 END), 0)::int AS acometidas_nuevos_en_fecha,
+        COALESCE(SUM(CASE WHEN a.updated_at >= p.ref_inicio_ts AND a.updated_at < p.ref_fin_ts AND a.updated_at > a.created_at + INTERVAL '1 second' THEN 1 ELSE 0 END), 0)::int AS acometidas_modificados_en_fecha,
+        COALESCE(SUM(CASE WHEN a.created_at >= p.rango_inicio_ts AND a.created_at < p.rango_fin_ts THEN 1 ELSE 0 END), 0)::int AS acometidas_nuevos_en_rango,
+        COALESCE(SUM(CASE WHEN a.updated_at >= p.rango_inicio_ts AND a.updated_at < p.rango_fin_ts AND a.updated_at > a.created_at + INTERVAL '1 second' THEN 1 ELSE 0 END), 0)::int AS acometidas_modificados_en_rango,
 
-        COALESCE(SUM(CASE WHEN a.coordenadas IS NOT NULL AND a.fecha_geolocalizacion IS NOT NULL AND a.fecha_geolocalizacion::date = p.fecha_referencia THEN 1 ELSE 0 END), 0)::int AS geolocalizaciones_en_fecha,
-        COALESCE(SUM(CASE WHEN a.coordenadas IS NOT NULL AND a.fecha_geolocalizacion IS NOT NULL AND a.fecha_geolocalizacion::date BETWEEN p.fecha_inicio AND p.fecha_fin THEN 1 ELSE 0 END), 0)::int AS geolocalizaciones_en_rango,
-        COALESCE(SUM(CASE WHEN a.tiene_fachada IS TRUE AND (a.updated_at AT TIME ZONE 'America/Guayaquil')::date = p.fecha_referencia THEN 1 ELSE 0 END), 0)::int AS con_fachada_en_fecha,
-        COALESCE(SUM(CASE WHEN a.tiene_fachada IS TRUE AND (a.updated_at AT TIME ZONE 'America/Guayaquil')::date BETWEEN p.fecha_inicio AND p.fecha_fin THEN 1 ELSE 0 END), 0)::int AS con_fachada_en_rango,
+        COALESCE(SUM(CASE WHEN a.coordenadas IS NOT NULL AND a.fecha_geolocalizacion IS NOT NULL AND a.fecha_geolocalizacion >= p.ref_inicio_local AND a.fecha_geolocalizacion < p.ref_fin_local THEN 1 ELSE 0 END), 0)::int AS geolocalizaciones_en_fecha,
+        COALESCE(SUM(CASE WHEN a.coordenadas IS NOT NULL AND a.fecha_geolocalizacion IS NOT NULL AND a.fecha_geolocalizacion >= p.rango_inicio_local AND a.fecha_geolocalizacion < p.rango_fin_local THEN 1 ELSE 0 END), 0)::int AS geolocalizaciones_en_rango,
+        COALESCE(SUM(CASE WHEN a.tiene_fachada IS TRUE AND a.updated_at >= p.ref_inicio_ts AND a.updated_at < p.ref_fin_ts THEN 1 ELSE 0 END), 0)::int AS con_fachada_en_fecha,
+        COALESCE(SUM(CASE WHEN a.tiene_fachada IS TRUE AND a.updated_at >= p.rango_inicio_ts AND a.updated_at < p.rango_fin_ts THEN 1 ELSE 0 END), 0)::int AS con_fachada_en_rango,
         MAX(a.updated_at) AS ultima_actualizacion_acometida
     FROM acometida_filtrada a
     LEFT JOIN public.cat_estados_acometida est ON a.estado_id = est.id_estado
@@ -169,45 +205,178 @@ cte_metricas_acometida AS (
 cte_clientes_en_alcance AS (
     SELECT DISTINCT cliente_id FROM acometida_filtrada
 ),
+cte_contactos_ventana AS (${buildClientContactEventsSubquery({
+  startTsExpr: 'p.ventana_inicio_ts',
+  endTsExpr: 'p.ventana_fin_ts',
+  telefonoExtraPredicate: `AND (
+          (p.filtro_sector IS NULL AND p.filtro_zona_id IS NULL)
+          OR EXISTS (
+              SELECT 1
+              FROM cte_clientes_en_alcance ca
+              WHERE ca.cliente_id = t.cliente_id
+          )
+      )`,
+  correoExtraPredicate: `AND (
+          (p.filtro_sector IS NULL AND p.filtro_zona_id IS NULL)
+          OR EXISTS (
+              SELECT 1
+              FROM cte_clientes_en_alcance ca
+              WHERE ca.cliente_id = ce.cliente_id
+          )
+      )`,
+})}
+),
+cte_contacto_resumen_cliente AS (
+    SELECT
+        cv.cliente_id,
+        MAX(cv.fecha_evento) FILTER (
+            WHERE cv.fecha_evento >= p.ref_inicio_ts
+              AND cv.fecha_evento < p.ref_fin_ts
+        ) AS max_contacto_en_fecha,
+        MAX(cv.fecha_evento) FILTER (
+            WHERE cv.fecha_evento >= p.rango_inicio_ts
+              AND cv.fecha_evento < p.rango_fin_ts
+        ) AS max_contacto_en_rango
+    FROM cte_contactos_ventana cv
+    CROSS JOIN params p
+    GROUP BY cv.cliente_id
+),
+cte_ultima_actualizacion_contacto AS (
+    SELECT
+        ${buildLatestClientContactTimestampExpr('public.ciudadano', 'ciudadano_id')} AS ultima_ciudadano,
+        ${buildLatestClientContactTimestampExpr('public.empresa', 'cliente_id')} AS ultima_empresa
+),
 cte_metricas_ciudadano AS (
     SELECT
         COUNT(*)::int AS total,
-        COALESCE(SUM(CASE WHEN ci.updated_at IS NOT NULL AND ci.updated_at::date = p.fecha_referencia THEN 1 ELSE 0 END), 0)::int AS en_fecha,
-        COALESCE(SUM(CASE WHEN ci.updated_at IS NOT NULL AND ci.updated_at::date BETWEEN p.fecha_inicio AND p.fecha_fin THEN 1 ELSE 0 END), 0)::int AS en_rango,
-        COALESCE(SUM(CASE WHEN (ci.created_at AT TIME ZONE 'America/Guayaquil')::date = p.fecha_referencia THEN 1 ELSE 0 END), 0)::int AS nuevos_en_fecha,
-        COALESCE(SUM(CASE WHEN ci.updated_at IS NOT NULL AND ci.updated_at::date = p.fecha_referencia AND ci.updated_at > (ci.created_at AT TIME ZONE 'America/Guayaquil') + INTERVAL '1 second' THEN 1 ELSE 0 END), 0)::int AS modificados_en_fecha,
-        COALESCE(SUM(CASE WHEN (ci.created_at AT TIME ZONE 'America/Guayaquil')::date BETWEEN p.fecha_inicio AND p.fecha_fin THEN 1 ELSE 0 END), 0)::int AS nuevos_en_rango,
-        COALESCE(SUM(CASE WHEN ci.updated_at IS NOT NULL AND ci.updated_at::date BETWEEN p.fecha_inicio AND p.fecha_fin AND ci.updated_at > (ci.created_at AT TIME ZONE 'America/Guayaquil') + INTERVAL '1 second' THEN 1 ELSE 0 END), 0)::int AS modificados_en_rango,
-        MAX(ci.updated_at) AS ultima_actualizacion
+        COALESCE(SUM(CASE
+            WHEN (ci.updated_at IS NOT NULL AND ci.updated_at >= p.ref_inicio_local AND ci.updated_at < p.ref_fin_local)
+              OR cc.max_contacto_en_fecha IS NOT NULL
+            THEN 1 ELSE 0
+        END), 0)::int AS en_fecha,
+        COALESCE(SUM(CASE
+            WHEN (ci.updated_at IS NOT NULL AND ci.updated_at >= p.rango_inicio_local AND ci.updated_at < p.rango_fin_local)
+              OR cc.max_contacto_en_rango IS NOT NULL
+            THEN 1 ELSE 0
+        END), 0)::int AS en_rango,
+        COALESCE(SUM(CASE
+            WHEN ci.created_at >= p.ref_inicio_ts AND ci.created_at < p.ref_fin_ts
+            THEN 1 ELSE 0
+        END), 0)::int AS nuevos_en_fecha,
+        COALESCE(SUM(CASE
+            WHEN (
+                ci.updated_at IS NOT NULL
+                AND ci.updated_at >= p.ref_inicio_local
+                AND ci.updated_at < p.ref_fin_local
+                AND ci.updated_at > (ci.created_at AT TIME ZONE '${DASHBOARD_TIMEZONE}') + INTERVAL '1 second'
+            )
+            OR (
+                cc.max_contacto_en_fecha IS NOT NULL
+                AND cc.max_contacto_en_fecha > ci.created_at + INTERVAL '1 second'
+            )
+            THEN 1 ELSE 0
+        END), 0)::int AS modificados_en_fecha,
+        COALESCE(SUM(CASE
+            WHEN ci.created_at >= p.rango_inicio_ts AND ci.created_at < p.rango_fin_ts
+            THEN 1 ELSE 0
+        END), 0)::int AS nuevos_en_rango,
+        COALESCE(SUM(CASE
+            WHEN (
+                ci.updated_at IS NOT NULL
+                AND ci.updated_at >= p.rango_inicio_local
+                AND ci.updated_at < p.rango_fin_local
+                AND ci.updated_at > (ci.created_at AT TIME ZONE '${DASHBOARD_TIMEZONE}') + INTERVAL '1 second'
+            )
+            OR (
+                cc.max_contacto_en_rango IS NOT NULL
+                AND cc.max_contacto_en_rango > ci.created_at + INTERVAL '1 second'
+            )
+            THEN 1 ELSE 0
+        END), 0)::int AS modificados_en_rango,
+        GREATEST(
+            (MAX(ci.updated_at) AT TIME ZONE '${DASHBOARD_TIMEZONE}'),
+            MAX(uac.ultima_ciudadano)
+        ) AS ultima_actualizacion
     FROM public.ciudadano ci
+    LEFT JOIN cte_contacto_resumen_cliente cc ON cc.cliente_id = ci.ciudadano_id
     CROSS JOIN params p
+    CROSS JOIN cte_ultima_actualizacion_contacto uac
     WHERE (p.filtro_sector IS NULL AND p.filtro_zona_id IS NULL)
-       OR ci.ciudadano_id IN (SELECT cliente_id FROM cte_clientes_en_alcance)
+       OR EXISTS (
+            SELECT 1
+            FROM cte_clientes_en_alcance ca
+            WHERE ca.cliente_id = ci.ciudadano_id
+          )
 ),
 cte_metricas_empresa AS (
     SELECT
         COUNT(*)::int AS total,
-        COALESCE(SUM(CASE WHEN (e.updated_at AT TIME ZONE 'America/Guayaquil')::date = p.fecha_referencia THEN 1 ELSE 0 END), 0)::int AS en_fecha,
-        COALESCE(SUM(CASE WHEN (e.updated_at AT TIME ZONE 'America/Guayaquil')::date BETWEEN p.fecha_inicio AND p.fecha_fin THEN 1 ELSE 0 END), 0)::int AS en_rango,
-        COALESCE(SUM(CASE WHEN (e.created_at AT TIME ZONE 'America/Guayaquil')::date = p.fecha_referencia THEN 1 ELSE 0 END), 0)::int AS nuevos_en_fecha,
-        COALESCE(SUM(CASE WHEN (e.updated_at AT TIME ZONE 'America/Guayaquil')::date = p.fecha_referencia AND e.updated_at > e.created_at + INTERVAL '1 second' THEN 1 ELSE 0 END), 0)::int AS modificados_en_fecha,
-        COALESCE(SUM(CASE WHEN (e.created_at AT TIME ZONE 'America/Guayaquil')::date BETWEEN p.fecha_inicio AND p.fecha_fin THEN 1 ELSE 0 END), 0)::int AS nuevos_en_rango,
-        COALESCE(SUM(CASE WHEN (e.updated_at AT TIME ZONE 'America/Guayaquil')::date BETWEEN p.fecha_inicio AND p.fecha_fin AND e.updated_at > e.created_at + INTERVAL '1 second' THEN 1 ELSE 0 END), 0)::int AS modificados_en_rango,
-        MAX(e.updated_at) AS ultima_actualizacion
+        COALESCE(SUM(CASE
+            WHEN (e.updated_at >= p.ref_inicio_ts AND e.updated_at < p.ref_fin_ts)
+              OR cc.max_contacto_en_fecha IS NOT NULL
+            THEN 1 ELSE 0
+        END), 0)::int AS en_fecha,
+        COALESCE(SUM(CASE
+            WHEN (e.updated_at >= p.rango_inicio_ts AND e.updated_at < p.rango_fin_ts)
+              OR cc.max_contacto_en_rango IS NOT NULL
+            THEN 1 ELSE 0
+        END), 0)::int AS en_rango,
+        COALESCE(SUM(CASE
+            WHEN e.created_at >= p.ref_inicio_ts AND e.created_at < p.ref_fin_ts
+            THEN 1 ELSE 0
+        END), 0)::int AS nuevos_en_fecha,
+        COALESCE(SUM(CASE
+            WHEN (
+                e.updated_at >= p.ref_inicio_ts
+                AND e.updated_at < p.ref_fin_ts
+                AND e.updated_at > e.created_at + INTERVAL '1 second'
+            )
+            OR (
+                cc.max_contacto_en_fecha IS NOT NULL
+                AND cc.max_contacto_en_fecha > e.created_at + INTERVAL '1 second'
+            )
+            THEN 1 ELSE 0
+        END), 0)::int AS modificados_en_fecha,
+        COALESCE(SUM(CASE
+            WHEN e.created_at >= p.rango_inicio_ts AND e.created_at < p.rango_fin_ts
+            THEN 1 ELSE 0
+        END), 0)::int AS nuevos_en_rango,
+        COALESCE(SUM(CASE
+            WHEN (
+                e.updated_at >= p.rango_inicio_ts
+                AND e.updated_at < p.rango_fin_ts
+                AND e.updated_at > e.created_at + INTERVAL '1 second'
+            )
+            OR (
+                cc.max_contacto_en_rango IS NOT NULL
+                AND cc.max_contacto_en_rango > e.created_at + INTERVAL '1 second'
+            )
+            THEN 1 ELSE 0
+        END), 0)::int AS modificados_en_rango,
+        GREATEST(
+            MAX(e.updated_at),
+            MAX(uac.ultima_empresa)
+        ) AS ultima_actualizacion
     FROM public.empresa e
+    LEFT JOIN cte_contacto_resumen_cliente cc ON cc.cliente_id = e.cliente_id
     CROSS JOIN params p
+    CROSS JOIN cte_ultima_actualizacion_contacto uac
     WHERE (p.filtro_sector IS NULL AND p.filtro_zona_id IS NULL)
-       OR e.cliente_id IN (SELECT cliente_id FROM cte_clientes_en_alcance)
+       OR EXISTS (
+            SELECT 1
+            FROM cte_clientes_en_alcance ca
+            WHERE ca.cliente_id = e.cliente_id
+          )
 ),
 cte_metricas_predio AS (
     SELECT
         COUNT(*)::int AS total,
-        COALESCE(SUM(CASE WHEN pr.updated_at IS NOT NULL AND pr.updated_at::date = p.fecha_referencia THEN 1 ELSE 0 END), 0)::int AS en_fecha,
-        COALESCE(SUM(CASE WHEN pr.updated_at IS NOT NULL AND pr.updated_at::date BETWEEN p.fecha_inicio AND p.fecha_fin THEN 1 ELSE 0 END), 0)::int AS en_rango,
-        COALESCE(SUM(CASE WHEN pr.created_at::date = p.fecha_referencia THEN 1 ELSE 0 END), 0)::int AS nuevos_en_fecha,
-        COALESCE(SUM(CASE WHEN pr.updated_at IS NOT NULL AND pr.updated_at::date = p.fecha_referencia AND pr.updated_at > pr.created_at + INTERVAL '1 second' THEN 1 ELSE 0 END), 0)::int AS modificados_en_fecha,
-        COALESCE(SUM(CASE WHEN pr.created_at::date BETWEEN p.fecha_inicio AND p.fecha_fin THEN 1 ELSE 0 END), 0)::int AS nuevos_en_rango,
-        COALESCE(SUM(CASE WHEN pr.updated_at IS NOT NULL AND pr.updated_at::date BETWEEN p.fecha_inicio AND p.fecha_fin AND pr.updated_at > pr.created_at + INTERVAL '1 second' THEN 1 ELSE 0 END), 0)::int AS modificados_en_rango,
+        COALESCE(SUM(CASE WHEN pr.updated_at IS NOT NULL AND pr.updated_at >= p.ref_inicio_local AND pr.updated_at < p.ref_fin_local THEN 1 ELSE 0 END), 0)::int AS en_fecha,
+        COALESCE(SUM(CASE WHEN pr.updated_at IS NOT NULL AND pr.updated_at >= p.rango_inicio_local AND pr.updated_at < p.rango_fin_local THEN 1 ELSE 0 END), 0)::int AS en_rango,
+        COALESCE(SUM(CASE WHEN pr.created_at >= p.ref_inicio_local AND pr.created_at < p.ref_fin_local THEN 1 ELSE 0 END), 0)::int AS nuevos_en_fecha,
+        COALESCE(SUM(CASE WHEN pr.updated_at IS NOT NULL AND pr.updated_at >= p.ref_inicio_local AND pr.updated_at < p.ref_fin_local AND pr.updated_at > pr.created_at + INTERVAL '1 second' THEN 1 ELSE 0 END), 0)::int AS modificados_en_fecha,
+        COALESCE(SUM(CASE WHEN pr.created_at >= p.rango_inicio_local AND pr.created_at < p.rango_fin_local THEN 1 ELSE 0 END), 0)::int AS nuevos_en_rango,
+        COALESCE(SUM(CASE WHEN pr.updated_at IS NOT NULL AND pr.updated_at >= p.rango_inicio_local AND pr.updated_at < p.rango_fin_local AND pr.updated_at > pr.created_at + INTERVAL '1 second' THEN 1 ELSE 0 END), 0)::int AS modificados_en_rango,
         MAX(pr.updated_at) AS ultima_actualizacion
     FROM public.predio pr
     CROSS JOIN params p
@@ -220,49 +389,93 @@ cte_metricas_predio AS (
 ),
 cte_diario_acometida AS (
     SELECT
-        (a.updated_at AT TIME ZONE 'America/Guayaquil')::date AS fecha,
+        (a.updated_at AT TIME ZONE '${DASHBOARD_TIMEZONE}')::date AS fecha,
         COUNT(*)::int AS acometidas,
         COUNT(*) FILTER (WHERE a.tiene_fachada IS TRUE)::int AS con_fachada
     FROM acometida_filtrada a
     CROSS JOIN params p
-    WHERE (a.updated_at AT TIME ZONE 'America/Guayaquil')::date BETWEEN p.historico_inicio AND p.historico_fin
+    WHERE a.updated_at >= p.hist_inicio_ts
+      AND a.updated_at < p.hist_fin_ts
     GROUP BY 1
 ),
 cte_diario_medidores AS (
     SELECT
-        (a.fecha_actualizacion_medidor AT TIME ZONE 'America/Guayaquil')::date AS fecha,
+        (a.fecha_actualizacion_medidor AT TIME ZONE '${DASHBOARD_TIMEZONE}')::date AS fecha,
         COUNT(*)::int AS medidores_actualizados
     FROM acometida_filtrada a
     CROSS JOIN params p
     WHERE a.fecha_actualizacion_medidor IS NOT NULL
-      AND (a.fecha_actualizacion_medidor AT TIME ZONE 'America/Guayaquil')::date BETWEEN p.historico_inicio AND p.historico_fin
+      AND a.fecha_actualizacion_medidor >= p.hist_inicio_ts
+      AND a.fecha_actualizacion_medidor < p.hist_fin_ts
     GROUP BY 1
 ),
 cte_diario_ciudadano AS (
     SELECT
-        ci.updated_at::date AS fecha,
+        u.fecha,
         COUNT(*)::int AS ciudadanos
-    FROM public.ciudadano ci
-    CROSS JOIN params p
-    WHERE ci.updated_at IS NOT NULL
-      AND ci.updated_at::date BETWEEN p.historico_inicio AND p.historico_fin
-      AND (
-        (p.filtro_sector IS NULL AND p.filtro_zona_id IS NULL)
-        OR ci.ciudadano_id IN (SELECT cliente_id FROM cte_clientes_en_alcance)
-      )
+    FROM (
+        SELECT
+            ci.ciudadano_id AS cliente_id,
+            ci.updated_at::date AS fecha
+        FROM public.ciudadano ci
+        CROSS JOIN params p
+        WHERE ci.updated_at IS NOT NULL
+          AND ci.updated_at >= p.hist_inicio_local
+          AND ci.updated_at < p.hist_fin_local
+          AND (
+              (p.filtro_sector IS NULL AND p.filtro_zona_id IS NULL)
+              OR EXISTS (
+                  SELECT 1
+                  FROM cte_clientes_en_alcance ca
+                  WHERE ca.cliente_id = ci.ciudadano_id
+              )
+          )
+
+        UNION
+
+        SELECT
+            ci.ciudadano_id AS cliente_id,
+            (cv.fecha_evento AT TIME ZONE '${DASHBOARD_TIMEZONE}')::date AS fecha
+        FROM cte_contactos_ventana cv
+        JOIN public.ciudadano ci ON ci.ciudadano_id = cv.cliente_id
+        CROSS JOIN params p
+        WHERE cv.fecha_evento >= p.hist_inicio_ts
+          AND cv.fecha_evento < p.hist_fin_ts
+    ) u
     GROUP BY 1
 ),
 cte_diario_empresa AS (
     SELECT
-        (e.updated_at AT TIME ZONE 'America/Guayaquil')::date AS fecha,
+        u.fecha,
         COUNT(*)::int AS empresas
-    FROM public.empresa e
-    CROSS JOIN params p
-    WHERE (e.updated_at AT TIME ZONE 'America/Guayaquil')::date BETWEEN p.historico_inicio AND p.historico_fin
-      AND (
-        (p.filtro_sector IS NULL AND p.filtro_zona_id IS NULL)
-        OR e.cliente_id IN (SELECT cliente_id FROM cte_clientes_en_alcance)
-      )
+    FROM (
+        SELECT
+            e.empresa_id,
+            (e.updated_at AT TIME ZONE '${DASHBOARD_TIMEZONE}')::date AS fecha
+        FROM public.empresa e
+        CROSS JOIN params p
+        WHERE e.updated_at >= p.hist_inicio_ts
+          AND e.updated_at < p.hist_fin_ts
+          AND (
+              (p.filtro_sector IS NULL AND p.filtro_zona_id IS NULL)
+              OR EXISTS (
+                  SELECT 1
+                  FROM cte_clientes_en_alcance ca
+                  WHERE ca.cliente_id = e.cliente_id
+              )
+          )
+
+        UNION
+
+        SELECT
+            e.empresa_id,
+            (cv.fecha_evento AT TIME ZONE '${DASHBOARD_TIMEZONE}')::date AS fecha
+        FROM cte_contactos_ventana cv
+        JOIN public.empresa e ON e.cliente_id = cv.cliente_id
+        CROSS JOIN params p
+        WHERE cv.fecha_evento >= p.hist_inicio_ts
+          AND cv.fecha_evento < p.hist_fin_ts
+    ) u
     GROUP BY 1
 ),
 cte_diario_predio AS (
@@ -272,7 +485,8 @@ cte_diario_predio AS (
     FROM public.predio pr
     CROSS JOIN params p
     WHERE pr.updated_at IS NOT NULL
-      AND pr.updated_at::date BETWEEN p.historico_inicio AND p.historico_fin
+      AND pr.updated_at >= p.hist_inicio_local
+      AND pr.updated_at < p.hist_fin_local
       AND (
         (p.filtro_sector IS NULL AND p.filtro_zona_id IS NULL)
         OR pr.clave_catastral IN (
@@ -360,7 +574,7 @@ cte_por_sectores AS (
         COALESCE(ROUND(AVG(CASE WHEN a.tiene_fachada IS TRUE THEN 1 ELSE 0 END) * 100, 1), 0)::float AS "porcentajeFachada",
         COALESCE(SUM(CASE WHEN a.estado_actualizacion IS TRUE THEN 1 ELSE 0 END), 0)::int AS "medidoresActualizados",
         COALESCE(SUM(CASE WHEN a.ubicacion_ruta IS NOT NULL THEN 1 ELSE 0 END), 0)::int AS "conUbicacionRuta",
-        COALESCE(SUM(CASE WHEN (a.updated_at AT TIME ZONE 'America/Guayaquil')::date = p.fecha_referencia THEN 1 ELSE 0 END), 0)::int AS "actualizadasEnFecha"
+        COALESCE(SUM(CASE WHEN a.updated_at >= p.ref_inicio_ts AND a.updated_at < p.ref_fin_ts THEN 1 ELSE 0 END), 0)::int AS "actualizadasEnFecha"
     FROM acometida_filtrada a
     JOIN data_avance da ON a.acometida_id = da.acometida_id
     CROSS JOIN params p

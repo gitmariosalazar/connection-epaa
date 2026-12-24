@@ -11,6 +11,13 @@ import { InterfaceConnectionRepository } from './domain/contracts/connection.int
 import { AdvanceDashboardAdapter } from './infrastructure/adapters/advance-dashboard.adapter';
 import { ADVANCE_DASHBOARD_STATS_POSTGRES_QUERY } from './infrastructure/repositories/postgresql/queries/advance-dashboard-stats.query';
 import { DASHBOARD_UPDATED_RECORDS_POSTGRES_QUERY } from './infrastructure/repositories/postgresql/queries/dashboard-updated-records.query';
+import {
+  DASHBOARD_TIMEZONE,
+  buildClientContactEventsSubquery,
+  buildEcuadorDayEndExclusiveTs,
+  buildEcuadorDayStartTs,
+  buildLatestClientContactTimestampExpr,
+} from './infrastructure/repositories/postgresql/queries/client-contact-activity.sql-fragment';
 import { PostgresqlConnectionPersistence } from './infrastructure/repositories/postgresql/persistence/postgresql.connection.persistence';
 import {
   DatabaseAbstract,
@@ -169,6 +176,80 @@ describe('Advance Dashboard Stats & Drill-down (Clean Architecture & SOLID)', ()
       );
       expect(DASHBOARD_UPDATED_RECORDS_POSTGRES_QUERY).toContain(
         'public.predio',
+      );
+    });
+
+    it('includes sargable telefono and correo_electronico contact activity for ciudadano and empresa without duplicates', () => {
+      expect(buildEcuadorDayStartTs('$1::date')).toBe(
+        `(($1::date)::timestamp AT TIME ZONE '${DASHBOARD_TIMEZONE}')`,
+      );
+      expect(buildEcuadorDayEndExclusiveTs('$2::date')).toBe(
+        `((($2::date) + 1)::timestamp AT TIME ZONE '${DASHBOARD_TIMEZONE}')`,
+      );
+
+      const contactEventsSql = buildClientContactEventsSubquery({
+        startTsExpr: 'p.rango_inicio_ts',
+        endTsExpr: 'p.rango_fin_ts',
+      });
+      expect(contactEventsSql.includes('?')).toBe(false);
+      expect(contactEventsSql).toContain('public.telefono');
+      expect(contactEventsSql).toContain('public.correo_electronico');
+      expect(contactEventsSql).toContain('GREATEST(t.created_at, t.updated_at)');
+      expect(contactEventsSql).toContain(
+        'GREATEST(ce.created_at, ce.updated_at)',
+      );
+
+      const latestCitizenContactSql = buildLatestClientContactTimestampExpr(
+        'public.ciudadano',
+        'ciudadano_id',
+      );
+      expect(latestCitizenContactSql.includes('?')).toBe(false);
+      expect(latestCitizenContactSql).toContain('public.ciudadano');
+
+      // Query 1: consolidated stats includes contact activity window & latest timestamps
+      expect(ADVANCE_DASHBOARD_STATS_POSTGRES_QUERY).toContain(
+        'cte_contactos_ventana',
+      );
+      expect(ADVANCE_DASHBOARD_STATS_POSTGRES_QUERY).toContain(
+        'cte_contacto_resumen_cliente',
+      );
+      expect(ADVANCE_DASHBOARD_STATS_POSTGRES_QUERY).toContain(
+        'cte_ultima_actualizacion_contacto',
+      );
+      expect(ADVANCE_DASHBOARD_STATS_POSTGRES_QUERY).toContain(
+        'public.telefono',
+      );
+      expect(ADVANCE_DASHBOARD_STATS_POSTGRES_QUERY).toContain(
+        'public.correo_electronico',
+      );
+      expect(ADVANCE_DASHBOARD_STATS_POSTGRES_QUERY).toContain(
+        'ventana_inicio_ts',
+      );
+      expect(ADVANCE_DASHBOARD_STATS_POSTGRES_QUERY).toContain(
+        'max_contacto_en_fecha',
+      );
+      expect(ADVANCE_DASHBOARD_STATS_POSTGRES_QUERY).toContain(
+        'max_contacto_en_rango',
+      );
+
+      // Query 2: drill-down uses index-friendly candidate UNIONs and in-range effective_updated_at
+      expect(DASHBOARD_UPDATED_RECORDS_POSTGRES_QUERY).toContain(
+        'contactos_en_rango',
+      );
+      expect(DASHBOARD_UPDATED_RECORDS_POSTGRES_QUERY).toContain(
+        'ciudadanos_candidatos',
+      );
+      expect(DASHBOARD_UPDATED_RECORDS_POSTGRES_QUERY).toContain(
+        'empresas_candidatas',
+      );
+      expect(DASHBOARD_UPDATED_RECORDS_POSTGRES_QUERY).toContain(
+        'public.telefono',
+      );
+      expect(DASHBOARD_UPDATED_RECORDS_POSTGRES_QUERY).toContain(
+        'public.correo_electronico',
+      );
+      expect(DASHBOARD_UPDATED_RECORDS_POSTGRES_QUERY).toContain(
+        'effective_updated_at',
       );
     });
 
