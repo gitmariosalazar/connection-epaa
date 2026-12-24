@@ -243,6 +243,24 @@ describe('Advance Dashboard Stats & Drill-down (Clean Architecture & SOLID)', ()
       expect(ADVANCE_DASHBOARD_STATS_POSTGRES_QUERY).toContain(
         'modificada_en_rango',
       );
+      expect(ADVANCE_DASHBOARD_STATS_POSTGRES_QUERY).toContain(
+        'cte_medidores_acumulado',
+      );
+      expect(ADVANCE_DASHBOARD_STATS_POSTGRES_QUERY).toContain(
+        'cte_medidores_eventos_ventana',
+      );
+      expect(ADVANCE_DASHBOARD_STATS_POSTGRES_QUERY).toContain(
+        'public.historial_medidores',
+      );
+      expect(ADVANCE_DASHBOARD_STATS_POSTGRES_QUERY).toContain(
+        'public.foto_acometida',
+      );
+      expect(ADVANCE_DASHBOARD_STATS_POSTGRES_QUERY).toContain(
+        'total_completadas',
+      );
+      expect(DASHBOARD_UPDATED_RECORDS_POSTGRES_QUERY).toContain(
+        'public.historial_medidores',
+      );
 
       // Query 2: drill-down uses index-friendly candidate UNIONs and in-range effective_updated_at
       expect(DASHBOARD_UPDATED_RECORDS_POSTGRES_QUERY).toContain(
@@ -426,6 +444,52 @@ describe('Advance Dashboard Stats & Drill-down (Clean Architecture & SOLID)', ()
       expect(clientQuery).toHaveBeenCalledWith(
         `UPDATE acometida SET tiene_fachada = true, updated_at = NOW() WHERE acometida_id = ?`,
         ['14-685'],
+      );
+    });
+
+    it('marks estado_actualizacion = true and fecha_actualizacion_medidor = NOW() when meter photo or number is updated in updateConnectionBasic', async () => {
+      const clientQuery = jest
+        .fn()
+        .mockResolvedValueOnce([
+          {
+            numero_medidor: 'M-100',
+            cliente_id: '1001',
+            clave_catastral: '14-685',
+          },
+        ])
+        .mockResolvedValueOnce([{ numero_medidor: 'M-200' }])
+        .mockResolvedValueOnce([{ foto_acometida_id: 101 }]);
+
+      const mockClient = {
+        query: clientQuery,
+      } as unknown as IDatabaseClient;
+
+      const mockDb = {
+        transaction: jest.fn(
+          async (cb: (client: IDatabaseClient) => Promise<unknown>) =>
+            cb(mockClient),
+        ),
+      } as unknown as DatabaseAbstract;
+
+      const mockMeterRecorder: IMeterHistoryRecorder = {
+        recordMeterChange: jest.fn().mockResolvedValue('hist-uuid-1'),
+      };
+
+      const persistence = new PostgresqlConnectionPersistence(
+        mockDb,
+        mockMeterRecorder,
+      );
+
+      await persistence.updateConnectionBasic(
+        '14-685',
+        'M-200',
+        [],
+        [{ fileUrl: '/uploads/medidor.jpg', description: 'Foto medidor' }],
+      );
+
+      expect(clientQuery).toHaveBeenCalledWith(
+        `UPDATE acometida SET numero_medidor = ?, nuevo_numero_medidor = ?, estado_actualizacion = true, fecha_actualizacion_medidor = NOW(), updated_at = NOW() WHERE acometida_id = ? RETURNING numero_medidor`,
+        ['M-200', 'M-200', '14-685'],
       );
     });
 

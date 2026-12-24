@@ -1,5 +1,7 @@
 export interface DashboardSummaryStats {
   total_universo: number;
+  total_completadas: number;
+  total_pendientes: number;
   pct_progreso_total: number;
   actualizaciones_hoy: number;
   actualizaciones_en_rango: number;

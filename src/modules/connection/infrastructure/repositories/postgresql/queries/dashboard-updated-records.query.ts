@@ -4,6 +4,7 @@ import {
   buildEcuadorDayEndExclusiveTs,
   buildEcuadorDayStartTs,
 } from './client-contact-activity.sql-fragment';
+import { buildAcometidaMeterUpdatedExpr } from './meter-update-activity.sql-fragment';
 
 /**
  * Parameterized PostgreSQL drill-down query for records updated within a date range
@@ -115,7 +116,7 @@ unified_records AS (
         a.zona_id::int AS zone_id,
         a.numero_medidor::text AS meter_number,
         COALESCE(a.tiene_fachada, false) AS has_facade,
-        COALESCE(a.estado_actualizacion, false) AS meter_updated,
+        ${buildAcometidaMeterUpdatedExpr('a')} AS meter_updated,
         (a.ubicacion_ruta IS NOT NULL) AS has_route_location,
         CASE
             WHEN a.updated_at > a.created_at + INTERVAL '1 second' THEN 'ACTUALIZADO'

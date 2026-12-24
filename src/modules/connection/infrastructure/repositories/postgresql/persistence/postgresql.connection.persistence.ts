@@ -860,6 +860,20 @@ export class PostgresqlConnectionPersistence implements InterfaceConnectionRepos
           }
           const updated = result[0];
 
+          const normalizedPrevMeter = (previousMeterNumber ?? '').trim();
+          const normalizedNextMeter = (
+            updated.connection_meter_number ?? ''
+          ).trim();
+          if (
+            normalizedNextMeter.length > 0 &&
+            normalizedNextMeter !== normalizedPrevMeter
+          ) {
+            await client.query(
+              `UPDATE acometida SET nuevo_numero_medidor = ?, estado_actualizacion = true, fecha_actualizacion_medidor = NOW(), updated_at = NOW() WHERE acometida_id = ?`,
+              [normalizedNextMeter, connectionId],
+            );
+          }
+
           // Registra el cambio de medidor en el historial dentro de la misma transacción
           await this.meterHistoryRecorder.recordMeterChange(client, {
             connectionId,
@@ -2652,8 +2666,8 @@ export class PostgresqlConnectionPersistence implements InterfaceConnectionRepos
             const updateRows = await client.query<{
               numero_medidor: string;
             }>(
-              `UPDATE acometida SET numero_medidor = ?, updated_at = NOW() WHERE acometida_id = ? RETURNING numero_medidor`,
-              [meterNumber, connectionId],
+              `UPDATE acometida SET numero_medidor = ?, nuevo_numero_medidor = ?, estado_actualizacion = true, fecha_actualizacion_medidor = NOW(), updated_at = NOW() WHERE acometida_id = ? RETURNING numero_medidor`,
+              [meterNumber.trim(), meterNumber.trim(), connectionId],
             );
             if (updateRows.length === 0) {
               throw new RpcException({
@@ -2739,6 +2753,13 @@ export class PostgresqlConnectionPersistence implements InterfaceConnectionRepos
           if (insertedPhotosFacade.length > 0) {
             await client.query(
               `UPDATE acometida SET tiene_fachada = true, updated_at = NOW() WHERE acometida_id = ?`,
+              [connectionId],
+            );
+          }
+
+          if (insertedPhotosMeter.length > 0 && !meterNumberChanged) {
+            await client.query(
+              `UPDATE acometida SET estado_actualizacion = true, fecha_actualizacion_medidor = NOW(), updated_at = NOW() WHERE acometida_id = ?`,
               [connectionId],
             );
           }

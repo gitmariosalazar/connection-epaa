@@ -5,6 +5,10 @@ import {
   buildEcuadorDayStartTs,
   buildLatestClientContactTimestampExpr,
 } from './client-contact-activity.sql-fragment';
+import {
+  buildAccumulatedUpdatedMetersSubquery,
+  buildMeterUpdateWindowEventsSubquery,
+} from './meter-update-activity.sql-fragment';
 
 /**
  * Consolidated PostgreSQL query for the Connections Advancement Dashboard.
@@ -54,7 +58,9 @@ WITH params AS (
         $2::date::timestamp AS rango_inicio_local,
         ($3::date + 1)::timestamp AS rango_fin_local,
         $4::date::timestamp AS hist_inicio_local,
-        ($5::date + 1)::timestamp AS hist_fin_local
+        ($5::date + 1)::timestamp AS hist_fin_local,
+        LEAST($1::date, $2::date, $4::date)::timestamp AS ventana_inicio_local,
+        (GREATEST($1::date, $3::date, $5::date) + 1)::timestamp AS ventana_fin_local
 ),
 acometida_filtrada AS (
     SELECT a.*
@@ -131,6 +137,12 @@ data_avance AS (
 cte_resumen AS (
     SELECT
         COUNT(*)::int AS total_universo,
+        COUNT(*) FILTER (
+            WHERE da.actualizacion_completa
+        )::int AS total_completadas,
+        COUNT(*) FILTER (
+            WHERE NOT da.actualizacion_completa
+        )::int AS total_pendientes,
         COALESCE(ROUND(AVG(da.actualizacion_completa::int) * 100, 1), 0)::float AS pct_progreso_total,
         COUNT(*) FILTER (
             WHERE da.modificada_en_fecha
@@ -204,6 +216,25 @@ cte_distribucion_tipo_acometida AS (
     GROUP BY 1
     ORDER BY cantidad DESC
 ),
+cte_medidores_acumulado AS (${buildAccumulatedUpdatedMetersSubquery()}
+),
+cte_medidores_eventos_ventana AS (${buildMeterUpdateWindowEventsSubquery()}
+),
+cte_medidores_resumen_acometida AS (
+    SELECT
+        me.acometida_id,
+        BOOL_OR(
+            me.fecha_evento >= p.ref_inicio_ts
+            AND me.fecha_evento < p.ref_fin_ts
+        ) AS medidor_en_fecha,
+        BOOL_OR(
+            me.fecha_evento >= p.rango_inicio_ts
+            AND me.fecha_evento < p.rango_fin_ts
+        ) AS medidor_en_rango
+    FROM cte_medidores_eventos_ventana me
+    CROSS JOIN params p
+    GROUP BY me.acometida_id
+),
 cte_metricas_acometida AS (
     SELECT
         COUNT(*)::int AS total_acometidas,
@@ -231,12 +262,12 @@ cte_metricas_acometida AS (
         COALESCE(SUM(CASE WHEN a.tiene_fachada IS NOT TRUE THEN 1 ELSE 0 END), 0)::int AS sin_fachada,
         COALESCE(ROUND(AVG(CASE WHEN a.tiene_fachada IS TRUE THEN 1 ELSE 0 END) * 100, 1), 0)::float AS porcentaje_fachada,
 
-        -- Actualizacion de Medidores en Campo
-        COALESCE(SUM(CASE WHEN a.estado_actualizacion IS TRUE THEN 1 ELSE 0 END), 0)::int AS medidores_actualizados,
-        COALESCE(SUM(CASE WHEN a.estado_actualizacion IS NOT TRUE THEN 1 ELSE 0 END), 0)::int AS medidores_pendientes,
-        COALESCE(ROUND(AVG(CASE WHEN a.estado_actualizacion IS TRUE THEN 1 ELSE 0 END) * 100, 1), 0)::float AS porcentaje_medidores_actualizados,
-        COALESCE(SUM(CASE WHEN a.fecha_actualizacion_medidor IS NOT NULL AND a.fecha_actualizacion_medidor >= p.ref_inicio_ts AND a.fecha_actualizacion_medidor < p.ref_fin_ts THEN 1 ELSE 0 END), 0)::int AS medidores_actualizados_en_fecha,
-        COALESCE(SUM(CASE WHEN a.fecha_actualizacion_medidor IS NOT NULL AND a.fecha_actualizacion_medidor >= p.rango_inicio_ts AND a.fecha_actualizacion_medidor < p.rango_fin_ts THEN 1 ELSE 0 END), 0)::int AS medidores_actualizados_en_rango,
+        -- Actualizacion de Medidores en Campo (unifica estado_actualizacion, fecha_actualizacion_medidor, historial_medidores y foto MEDIDOR)
+        COALESCE(SUM(CASE WHEN mac.acometida_id IS NOT NULL THEN 1 ELSE 0 END), 0)::int AS medidores_actualizados,
+        COALESCE(SUM(CASE WHEN mac.acometida_id IS NULL THEN 1 ELSE 0 END), 0)::int AS medidores_pendientes,
+        COALESCE(ROUND(AVG(CASE WHEN mac.acometida_id IS NOT NULL THEN 1 ELSE 0 END) * 100, 1), 0)::float AS porcentaje_medidores_actualizados,
+        COALESCE(SUM(CASE WHEN mra.medidor_en_fecha IS TRUE THEN 1 ELSE 0 END), 0)::int AS medidores_actualizados_en_fecha,
+        COALESCE(SUM(CASE WHEN mra.medidor_en_rango IS TRUE THEN 1 ELSE 0 END), 0)::int AS medidores_actualizados_en_rango,
 
         -- Cobertura de Ubicacion de Ruta
         COALESCE(SUM(CASE WHEN a.ubicacion_ruta IS NOT NULL THEN 1 ELSE 0 END), 0)::int AS con_ubicacion_ruta,
@@ -258,6 +289,8 @@ cte_metricas_acometida AS (
         MAX(a.updated_at) AS ultima_actualizacion_acometida
     FROM acometida_filtrada a
     LEFT JOIN public.cat_estados_acometida est ON a.estado_id = est.id_estado
+    LEFT JOIN cte_medidores_acumulado mac ON mac.acometida_id = a.acometida_id
+    LEFT JOIN cte_medidores_resumen_acometida mra ON mra.acometida_id = a.acometida_id
     CROSS JOIN params p
 ),
 cte_ultima_actualizacion_contacto AS (
@@ -419,13 +452,17 @@ cte_diario_acometida AS (
 ),
 cte_diario_medidores AS (
     SELECT
-        (a.fecha_actualizacion_medidor AT TIME ZONE '${DASHBOARD_TIMEZONE}')::date AS fecha,
+        u.fecha,
         COUNT(*)::int AS medidores_actualizados
-    FROM acometida_filtrada a
-    CROSS JOIN params p
-    WHERE a.fecha_actualizacion_medidor IS NOT NULL
-      AND a.fecha_actualizacion_medidor >= p.hist_inicio_ts
-      AND a.fecha_actualizacion_medidor < p.hist_fin_ts
+    FROM (
+        SELECT DISTINCT
+            me.acometida_id,
+            (me.fecha_evento AT TIME ZONE '${DASHBOARD_TIMEZONE}')::date AS fecha
+        FROM cte_medidores_eventos_ventana me
+        CROSS JOIN params p
+        WHERE me.fecha_evento >= p.hist_inicio_ts
+          AND me.fecha_evento < p.hist_fin_ts
+    ) u
     GROUP BY 1
 ),
 cte_diario_ciudadano AS (
@@ -591,12 +628,13 @@ cte_por_sectores AS (
         COALESCE(SUM(CASE WHEN a.tiene_fachada IS TRUE THEN 1 ELSE 0 END), 0)::int AS "conFachada",
         COALESCE(SUM(CASE WHEN a.tiene_fachada IS NOT TRUE THEN 1 ELSE 0 END), 0)::int AS "sinFachada",
         COALESCE(ROUND(AVG(CASE WHEN a.tiene_fachada IS TRUE THEN 1 ELSE 0 END) * 100, 1), 0)::float AS "porcentajeFachada",
-        COALESCE(SUM(CASE WHEN a.estado_actualizacion IS TRUE THEN 1 ELSE 0 END), 0)::int AS "medidoresActualizados",
+        COALESCE(SUM(CASE WHEN mac.acometida_id IS NOT NULL THEN 1 ELSE 0 END), 0)::int AS "medidoresActualizados",
         COALESCE(SUM(CASE WHEN a.ubicacion_ruta IS NOT NULL THEN 1 ELSE 0 END), 0)::int AS "conUbicacionRuta",
         COALESCE(SUM(CASE WHEN da.modificada_en_fecha THEN 1 ELSE 0 END), 0)::int AS "actualizadasEnFecha",
         COALESCE(SUM(CASE WHEN da.modificada_en_rango THEN 1 ELSE 0 END), 0)::int AS "actualizadasEnRango"
     FROM acometida_filtrada a
     JOIN data_avance da ON a.acometida_id = da.acometida_id
+    LEFT JOIN cte_medidores_acumulado mac ON mac.acometida_id = a.acometida_id
     GROUP BY a.sector
     ORDER BY a.sector ASC
 )

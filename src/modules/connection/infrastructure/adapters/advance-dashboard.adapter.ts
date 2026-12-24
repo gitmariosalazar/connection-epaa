@@ -27,26 +27,43 @@ export class AdvanceDashboardAdapter {
     const raw = AdvanceDashboardAdapter.parseRawJson(rawInput);
 
     return {
-      resumen: {
-        total_universo: AdvanceDashboardAdapter.toNumber(
+      resumen: (() => {
+        const totalUniverso = AdvanceDashboardAdapter.toNumber(
           raw.resumen?.total_universo,
-        ),
-        pct_progreso_total: AdvanceDashboardAdapter.toNumber(
+        );
+        const pctProgresoTotal = AdvanceDashboardAdapter.toNumber(
           raw.resumen?.pct_progreso_total,
-        ),
-        actualizaciones_hoy: AdvanceDashboardAdapter.toNumber(
-          raw.resumen?.actualizaciones_hoy,
-        ),
-        actualizaciones_en_rango:
-          raw.resumen?.actualizaciones_en_rango !== undefined &&
-          raw.resumen?.actualizaciones_en_rango !== null
-            ? AdvanceDashboardAdapter.toNumber(
-                raw.resumen.actualizaciones_en_rango,
-              )
-            : AdvanceDashboardAdapter.toNumber(
-                raw.resumen?.actualizaciones_hoy,
-              ),
-      },
+        );
+        const totalCompletadas =
+          raw.resumen?.total_completadas !== undefined &&
+          raw.resumen?.total_completadas !== null
+            ? AdvanceDashboardAdapter.toNumber(raw.resumen.total_completadas)
+            : Math.round((totalUniverso * pctProgresoTotal) / 100);
+        const totalPendientes =
+          raw.resumen?.total_pendientes !== undefined &&
+          raw.resumen?.total_pendientes !== null
+            ? AdvanceDashboardAdapter.toNumber(raw.resumen.total_pendientes)
+            : Math.max(totalUniverso - totalCompletadas, 0);
+
+        return {
+          total_universo: totalUniverso,
+          total_completadas: totalCompletadas,
+          total_pendientes: totalPendientes,
+          pct_progreso_total: pctProgresoTotal,
+          actualizaciones_hoy: AdvanceDashboardAdapter.toNumber(
+            raw.resumen?.actualizaciones_hoy,
+          ),
+          actualizaciones_en_rango:
+            raw.resumen?.actualizaciones_en_rango !== undefined &&
+            raw.resumen?.actualizaciones_en_rango !== null
+              ? AdvanceDashboardAdapter.toNumber(
+                  raw.resumen.actualizaciones_en_rango,
+                )
+              : AdvanceDashboardAdapter.toNumber(
+                  raw.resumen?.actualizaciones_hoy,
+                ),
+        };
+      })(),
       historico: (raw.historico ?? []).map((item) => ({
         fecha: AdvanceDashboardAdapter.toString(item.fecha),
         registros_completados: AdvanceDashboardAdapter.toNumber(

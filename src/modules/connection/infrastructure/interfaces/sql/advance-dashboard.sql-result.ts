@@ -1,5 +1,7 @@
 export interface RawDashboardSummaryStats {
   total_universo?: number | string | null;
+  total_completadas?: number | string | null;
+  total_pendientes?: number | string | null;
   pct_progreso_total?: number | string | null;
   actualizaciones_hoy?: number | string | null;
   actualizaciones_en_rango?: number | string | null;
