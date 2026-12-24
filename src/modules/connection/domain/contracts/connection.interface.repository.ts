@@ -7,8 +7,13 @@ import {
 } from '../schemas/dto/response/connection.response';
 import {
   DashboardAdvanceResponse,
+  DashboardUpdatedRecordsResponse,
   LiveMapConnectionResponse,
 } from '../schemas/dto/response/dashboard.response';
+import {
+  AdvanceDashboardDateFilter,
+  DashboardUpdatedRecordsFilter,
+} from '../schemas/dto/request/advance-dashboard-stats.query';
 import { ConnectionModel } from '../schemas/models/connection.model';
 import {
   BulkStateChangeResponse,
@@ -33,7 +38,12 @@ export interface InterfaceConnectionRepository {
   getCustomerDashboard(
     clientId: string,
   ): Promise<CustomerDashboardResponseDto | null>;
-  getAdvanceDashboardStats(): Promise<DashboardAdvanceResponse>;
+  getAdvanceDashboardStats(
+    filter?: AdvanceDashboardDateFilter,
+  ): Promise<DashboardAdvanceResponse>;
+  getDashboardUpdatedRecords(
+    filter: DashboardUpdatedRecordsFilter,
+  ): Promise<DashboardUpdatedRecordsResponse>;
   getLiveUpdateMapConnections(): Promise<LiveMapConnectionResponse[]>;
   updateConnection(
     connectionId: string,

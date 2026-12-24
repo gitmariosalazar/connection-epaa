@@ -302,4 +302,7 @@ export interface LiveMapConnectionSqlResponse {
     | 'Pendiente Ficha Predial'
     | 'Pendiente Geolocalización';
   marker_color: '#10b981' | '#f59e0b' | '#3b82f6' | '#ef4444';
+  has_facade?: boolean | number | null;
+  meter_updated?: boolean | number | null;
+  has_route_location?: boolean | number | null;
 }

@@ -9,8 +9,13 @@ import {
 } from '../../domain/schemas/dto/response/connection.response';
 import {
   DashboardAdvanceResponse,
+  DashboardUpdatedRecordsResponse,
   LiveMapConnectionResponse,
 } from '../../domain/schemas/dto/response/dashboard.response';
+import {
+  AdvanceDashboardStatsQuery,
+  DashboardUpdatedRecordsQuery,
+} from '../../domain/schemas/dto/request/advance-dashboard-stats.query';
 import {
   BulkStateChangeResponse,
   ConnectionsByStateResponse,
@@ -35,7 +40,12 @@ export interface InterfaceConnectionUseCase {
   getCustomerDashboard(
     clientId: string,
   ): Promise<CustomerDashboardResponseDto | null>;
-  getAdvanceDashboardStats(): Promise<DashboardAdvanceResponse>;
+  getAdvanceDashboardStats(
+    query?: AdvanceDashboardStatsQuery,
+  ): Promise<DashboardAdvanceResponse>;
+  getDashboardUpdatedRecords(
+    query?: DashboardUpdatedRecordsQuery,
+  ): Promise<DashboardUpdatedRecordsResponse>;
   getLiveUpdateMapConnections(): Promise<LiveMapConnectionResponse[]>;
 
   updateConnection(

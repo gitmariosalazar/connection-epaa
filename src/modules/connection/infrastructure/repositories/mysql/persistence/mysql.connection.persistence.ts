@@ -9,8 +9,15 @@ import {
 } from '../../../../domain/schemas/dto/response/connection.response';
 import {
   DashboardAdvanceResponse,
+  DashboardUpdatedRecordsResponse,
   LiveMapConnectionResponse,
 } from '../../../../domain/schemas/dto/response/dashboard.response';
+import {
+  AdvanceDashboardDateFilter,
+  DashboardUpdatedRecordsFilter,
+} from '../../../../domain/schemas/dto/request/advance-dashboard-stats.query';
+import { AdvanceDashboardStatsSqlRow } from '../../../interfaces/sql/advance-dashboard.sql-result';
+import { AdvanceDashboardAdapter } from '../../../adapters/advance-dashboard.adapter';
 import { RpcException } from '@nestjs/microservices';
 import { statusCode } from '../../../../../../settings/environments/status-code';
 import { ConnectionModel } from '../../../../domain/schemas/models/connection.model';
@@ -51,15 +58,17 @@ import { DashboardViewAdapter } from '../../../adapters/view-adapter';
 export class MySQLConnectionPersistence implements InterfaceConnectionRepository {
   constructor(private readonly databaseService: DatabaseAbstract) {}
 
-  async getAdvanceDashboardStats(): Promise<DashboardAdvanceResponse> {
-    try {
-      const query = `
+  async getAdvanceDashboardStats(
+    filter?: AdvanceDashboardDateFilter,
+  ): Promise<DashboardAdvanceResponse> {
+    const resolvedFilter = filter ?? AdvanceDashboardDateFilter.fromQuery();
+    const query = `
       SELECT JSON_OBJECT(
         'resumen', (
             SELECT JSON_OBJECT(
               'total_universo', COUNT(*),
-              'pct_progreso_total', ROUND(AVG(CAST(actualizacion_completa AS UNSIGNED)) * 100, 1),
-              'actualizaciones_hoy', SUM(CASE WHEN ultima_modificacion_global > DATE(NOW()) THEN 1 ELSE 0 END)
+              'pct_progreso_total', COALESCE(ROUND(AVG(CAST(actualizacion_completa AS UNSIGNED)) * 100, 1), 0),
+              'actualizaciones_hoy', COALESCE(SUM(CASE WHEN DATE(ultima_modificacion_global) = ? THEN 1 ELSE 0 END), 0)
             )
             FROM vw_avance_actualizacion_acometidas
         ),
@@ -71,7 +80,7 @@ export class MySQLConnectionPersistence implements InterfaceConnectionRepository
                     count(*) as registros_completados
                 FROM vw_avance_actualizacion_acometidas
                 WHERE actualizacion_completa = true
-                  AND ultima_modificacion_global > NOW() - INTERVAL 30 DAY
+                  AND DATE(ultima_modificacion_global) BETWEEN ? AND ?
                 GROUP BY DATE(ultima_modificacion_global)
                 ORDER BY fecha
             ) h
@@ -109,7 +118,7 @@ export class MySQLConnectionPersistence implements InterfaceConnectionRepository
             SELECT JSON_ARRAYAGG(JSON_OBJECT('tarifa', dt.tarifa, 'cantidad', dt.cantidad))
             FROM (
                 SELECT 
-                    ct.nombre as tarifa,
+                    COALESCE(ct.nombre, 'Sin tarifa asignada') as tarifa,
                     count(a.acometida_id) as cantidad
                 FROM acometida a
                 LEFT JOIN tarifa t ON t.tarifa_id = a.tarifa_id
@@ -180,8 +189,8 @@ export class MySQLConnectionPersistence implements InterfaceConnectionRepository
             SELECT JSON_OBJECT('con_medidor', cm.con_medidor, 'sin_medidor', cm.sin_medidor)
             FROM (
                 SELECT 
-                    SUM(CASE WHEN numero_medidor IS NOT NULL AND numero_medidor != '' AND UPPER(numero_medidor) != 'S/M' THEN 1 ELSE 0 END) as con_medidor,
-                    SUM(CASE WHEN numero_medidor IS NULL OR numero_medidor = '' OR UPPER(numero_medidor) = 'S/M' THEN 1 ELSE 0 END) as sin_medidor
+                    COALESCE(SUM(CASE WHEN numero_medidor IS NOT NULL AND numero_medidor != '' AND UPPER(numero_medidor) != 'S/M' THEN 1 ELSE 0 END), 0) as con_medidor,
+                    COALESCE(SUM(CASE WHEN numero_medidor IS NULL OR numero_medidor = '' OR UPPER(numero_medidor) = 'S/M' THEN 1 ELSE 0 END), 0) as sin_medidor
                 FROM acometida
             ) cm
         ),
@@ -190,25 +199,50 @@ export class MySQLConnectionPersistence implements InterfaceConnectionRepository
             SELECT JSON_OBJECT('activas', er.activas, 'inactivas', er.inactivas)
             FROM (
                 SELECT 
-                    SUM(CASE WHEN est.permite_lectura = TRUE  THEN 1 ELSE 0 END) as activas,
-                    SUM(CASE WHEN est.permite_lectura = FALSE THEN 1 ELSE 0 END) as inactivas
+                    COALESCE(SUM(CASE WHEN est.permite_lectura = TRUE  THEN 1 ELSE 0 END), 0) as activas,
+                    COALESCE(SUM(CASE WHEN est.permite_lectura = FALSE THEN 1 ELSE 0 END), 0) as inactivas
                 FROM acometida a
                 JOIN cat_estados_acometida est ON a.estado_id = est.id_estado
             ) er
+        ),
+
+        'coberturaFachadas', (
+            SELECT JSON_OBJECT(
+                'con_fachada', cf.con_fachada,
+                'sin_fachada', cf.sin_fachada,
+                'porcentaje_fachada', cf.porcentaje_fachada
+            )
+            FROM (
+                SELECT
+                    COALESCE(SUM(CASE WHEN tiene_fachada = true THEN 1 ELSE 0 END), 0) as con_fachada,
+                    COALESCE(SUM(CASE WHEN tiene_fachada = false OR tiene_fachada IS NULL THEN 1 ELSE 0 END), 0) as sin_fachada,
+                    COALESCE(ROUND(AVG(CASE WHEN tiene_fachada = true THEN 1 ELSE 0 END) * 100, 1), 0) as porcentaje_fachada
+                FROM acometida
+            ) cf
         )
       ) as stats;
       `;
-      const result = await this.databaseService.query<any>(query, []);
-      if (!result || result.length === 0) {
-        throw new RpcException({
-          statusCode: statusCode.INTERNAL_SERVER_ERROR,
-          message: 'Failed to retrieve dashboard stats',
-        });
-      }
-      return result[0].stats as DashboardAdvanceResponse;
-    } catch (error) {
-      throw error;
+    const result = await this.databaseService.query<AdvanceDashboardStatsSqlRow>(
+      query,
+      [
+        resolvedFilter.referenceDate,
+        resolvedFilter.historyStartDate,
+        resolvedFilter.historyEndDate,
+      ],
+    );
+    if (!result || result.length === 0 || !result[0]?.stats) {
+      throw new RpcException({
+        statusCode: statusCode.INTERNAL_SERVER_ERROR,
+        message: 'Failed to retrieve dashboard stats',
+      });
     }
+    return AdvanceDashboardAdapter.toResponse(result[0].stats, resolvedFilter);
+  }
+
+  async getDashboardUpdatedRecords(
+    filter: DashboardUpdatedRecordsFilter,
+  ): Promise<DashboardUpdatedRecordsResponse> {
+    return AdvanceDashboardAdapter.toUpdatedRecordsResponse([], filter);
   }
 
   async getLiveUpdateMapConnections(): Promise<LiveMapConnectionResponse[]> {

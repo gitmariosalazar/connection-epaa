@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import { ConnectionController } from '../../controllers/connection.controller';
 import { ConnectionService } from '../../../application/services/connection.service';
+import { GetAdvanceDashboardStatsUseCase } from '../../../application/usecases/get-advance-dashboard-stats.usecase';
+import { GetDashboardUpdatedRecordsUseCase } from '../../../application/usecases/get-dashboard-updated-records.usecase';
 import { KafkaServiceModule } from '../../../../../shared/kafka/kafka-service.module';
 import { MySQLConnectionPersistence } from '../../repositories/mysql/persistence/mysql.connection.persistence';
 import { DatabasePersistenceModule } from '../../../../../shared/connections/database/database-persistence.module';
@@ -14,6 +16,8 @@ import { KafkaMeterEventPublisher } from '../../publishers/kafka-meter-event.pub
   controllers: [ConnectionController],
   providers: [
     ConnectionService,
+    GetAdvanceDashboardStatsUseCase,
+    GetDashboardUpdatedRecordsUseCase,
     UploadFileService,
     {
       provide: 'ConnectionRepository',

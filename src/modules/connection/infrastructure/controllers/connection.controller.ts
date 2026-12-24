@@ -8,6 +8,14 @@ import {
   MeterChangePhotoInput,
 } from '../../domain/schemas/dto/request/change-meter.connection.request';
 import { UpdateConnectionBasicRequest } from '../../domain/schemas/dto/request/update.connection_basic.request';
+import {
+  AdvanceDashboardStatsQuery,
+  DashboardUpdatedRecordsQuery,
+} from '../../domain/schemas/dto/request/advance-dashboard-stats.query';
+import {
+  DashboardAdvanceResponse,
+  DashboardUpdatedRecordsResponse,
+} from '../../domain/schemas/dto/response/dashboard.response';
 
 @Controller('connections')
 export class ConnectionController {
@@ -59,8 +67,18 @@ export class ConnectionController {
 
   @Get('dashboard/advancement-stats')
   @MessagePattern('connections.get-advance-dashboard-stats')
-  async getAdvanceDashboardStats() {
-    return this.connectionService.getAdvanceDashboardStats();
+  async getAdvanceDashboardStats(
+    @Payload() query?: AdvanceDashboardStatsQuery,
+  ): Promise<DashboardAdvanceResponse> {
+    return this.connectionService.getAdvanceDashboardStats(query);
+  }
+
+  @Get('dashboard/updated-records')
+  @MessagePattern('connections.get-dashboard-updated-records')
+  async getDashboardUpdatedRecords(
+    @Payload() query?: DashboardUpdatedRecordsQuery,
+  ): Promise<DashboardUpdatedRecordsResponse> {
+    return this.connectionService.getDashboardUpdatedRecords(query);
   }
 
   @Get('live-update-map-connections')

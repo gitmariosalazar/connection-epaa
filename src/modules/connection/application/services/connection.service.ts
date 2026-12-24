@@ -12,8 +12,15 @@ import {
 } from '../../domain/schemas/dto/response/connection.response';
 import {
   DashboardAdvanceResponse,
+  DashboardUpdatedRecordsResponse,
   LiveMapConnectionResponse,
 } from '../../domain/schemas/dto/response/dashboard.response';
+import {
+  AdvanceDashboardStatsQuery,
+  DashboardUpdatedRecordsQuery,
+} from '../../domain/schemas/dto/request/advance-dashboard-stats.query';
+import { GetAdvanceDashboardStatsUseCase } from '../usecases/get-advance-dashboard-stats.usecase';
+import { GetDashboardUpdatedRecordsUseCase } from '../usecases/get-dashboard-updated-records.usecase';
 import { CustomerDashboardResponseDto } from '../../domain/schemas/dto/response/customer-dashboard.dto';
 import { RpcException } from '@nestjs/microservices';
 import { statusCode } from '../../../../settings/environments/status-code';
@@ -54,6 +61,8 @@ export class ConnectionService implements InterfaceConnectionUseCase {
     private readonly meterEventPublisher: IMeterEventPublisher,
     @Inject('LegacySuspensionEventPublisher')
     private readonly legacySuspensionPublisher: ILegacySuspensionEventPublisher,
+    private readonly getAdvanceDashboardStatsUseCase: GetAdvanceDashboardStatsUseCase,
+    private readonly getDashboardUpdatedRecordsUseCase: GetDashboardUpdatedRecordsUseCase,
   ) {}
 
   async getCustomerDashboard(
@@ -83,15 +92,16 @@ export class ConnectionService implements InterfaceConnectionUseCase {
     }
   }
 
-  async getAdvanceDashboardStats(): Promise<DashboardAdvanceResponse> {
-    try {
-      return await this.connectionRepository.getAdvanceDashboardStats();
-    } catch (error) {
-      throw new RpcException({
-        statusCode: statusCode.INTERNAL_SERVER_ERROR,
-        message: 'Could not fetch dashboard advancement stats',
-      });
-    }
+  async getAdvanceDashboardStats(
+    query?: AdvanceDashboardStatsQuery,
+  ): Promise<DashboardAdvanceResponse> {
+    return this.getAdvanceDashboardStatsUseCase.execute(query);
+  }
+
+  async getDashboardUpdatedRecords(
+    query?: DashboardUpdatedRecordsQuery,
+  ): Promise<DashboardUpdatedRecordsResponse> {
+    return this.getDashboardUpdatedRecordsUseCase.execute(query);
   }
 
   async getLiveUpdateMapConnections(): Promise<LiveMapConnectionResponse[]> {

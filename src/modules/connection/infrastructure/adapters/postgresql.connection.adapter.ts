@@ -465,6 +465,10 @@ export class ConnectionSqlAdapter {
           : new Date(sql.last_updated).toISOString(),
       statusCategory: sql.status_category,
       markerColor: sql.marker_color,
+      hasFacade: sql.has_facade === true || sql.has_facade === 1,
+      meterUpdated: sql.meter_updated === true || sql.meter_updated === 1,
+      hasRouteLocation:
+        sql.has_route_location === true || sql.has_route_location === 1,
     };
   }
 }
