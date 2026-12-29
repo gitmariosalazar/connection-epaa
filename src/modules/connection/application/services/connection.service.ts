@@ -1,6 +1,10 @@
 /* eslint-disable no-useless-catch */
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import { InterfaceConnectionRepository } from '../../domain/contracts/connection.interface.repository';
+import {
+  ILegacyConnectionSyncPort,
+  LEGACY_CONNECTION_SYNC_PORT,
+} from '../../../../shared/legacy-sync/domain/ports/legacy-connection-sync.port';
 import { InterfaceConnectionUseCase } from '../usecases/connection.use-case.interface';
 import { IMeterEventPublisher } from '../../domain/contracts/meter-event.publisher.interface';
 import {
@@ -63,6 +67,9 @@ export class ConnectionService implements InterfaceConnectionUseCase {
     private readonly legacySuspensionPublisher: ILegacySuspensionEventPublisher,
     private readonly getAdvanceDashboardStatsUseCase: GetAdvanceDashboardStatsUseCase,
     private readonly getDashboardUpdatedRecordsUseCase: GetDashboardUpdatedRecordsUseCase,
+    @Optional()
+    @Inject(LEGACY_CONNECTION_SYNC_PORT)
+    private readonly legacyConnectionSyncPort?: ILegacyConnectionSyncPort,
   ) {}
 
   async getCustomerDashboard(
@@ -255,6 +262,10 @@ export class ConnectionService implements InterfaceConnectionUseCase {
         });
       }
 
+      this.legacyConnectionSyncPort?.syncConnectionById(
+        newConnection.connectionCadastralKey || newConnection.connectionId,
+      );
+
       return newConnection;
     } catch (error) {
       throw error;
@@ -312,6 +323,11 @@ export class ConnectionService implements InterfaceConnectionUseCase {
           message: 'Error updating connection',
         });
       }
+
+      this.legacyConnectionSyncPort?.syncConnectionById(
+        updatedConnection.connectionCadastralKey ||
+          updatedConnection.connectionId,
+      );
 
       return updatedConnection;
     } catch (error) {
@@ -626,6 +642,8 @@ export class ConnectionService implements InterfaceConnectionUseCase {
         }
       }
 
+      this.legacyConnectionSyncPort?.syncConnectionById(connectionId, userId);
+
       return result;
     } catch (error) {
       throw error;
@@ -734,12 +752,18 @@ export class ConnectionService implements InterfaceConnectionUseCase {
         });
       }
 
-      return this.connectionRepository.bulkChangeConnectionState(
+      const bulkResult =
+        await this.connectionRepository.bulkChangeConnectionState(
+          connectionIds,
+          newStateId,
+          userId,
+          motivo,
+        );
+      this.legacyConnectionSyncPort?.syncConnectionsBatch(
         connectionIds,
-        newStateId,
         userId,
-        motivo,
       );
+      return bulkResult;
     } catch (error) {
       throw error;
     }
@@ -895,6 +919,10 @@ export class ConnectionService implements InterfaceConnectionUseCase {
         fechaInicioLecturas: connection.connectionInstallationDate,
       });
 
+      this.legacyConnectionSyncPort?.syncConnectionById(
+        connection.connectionCadastralKey || connectionId,
+      );
+
       return response;
     } catch (error) {
       throw error;
@@ -963,6 +991,10 @@ export class ConnectionService implements InterfaceConnectionUseCase {
         fechaInicioLecturas: connection.connectionInstallationDate,
       });
 
+      this.legacyConnectionSyncPort?.syncConnectionById(
+        connection.connectionCadastralKey || connectionId,
+      );
+
       return response;
     } catch (error) {
       throw error;
@@ -1024,6 +1056,11 @@ export class ConnectionService implements InterfaceConnectionUseCase {
         uploadedPhotosMeter,
         request.userId,
         request.description,
+      );
+
+      this.legacyConnectionSyncPort?.syncConnectionById(
+        connectionId,
+        request.userId,
       );
 
       return response;

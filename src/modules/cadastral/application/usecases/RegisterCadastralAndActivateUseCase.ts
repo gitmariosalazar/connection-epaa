@@ -1,4 +1,8 @@
-import { Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { Inject, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
+import {
+  ILegacyConnectionSyncPort,
+  LEGACY_CONNECTION_SYNC_PORT,
+} from '../../../../shared/legacy-sync/domain/ports/legacy-connection-sync.port';
 import { InterfaceCadastralRepository } from '../../domain/contracts/cadastral.interface.repository';
 import {
   CONNECTION_ACTIVATION_PORT,
@@ -50,6 +54,9 @@ export class RegisterCadastralAndActivateUseCase {
     private readonly initialReadingPort: IInitialReadingPort,
     @Inject('INotificationPort')
     private readonly notification: INotificationPort,
+    @Optional()
+    @Inject(LEGACY_CONNECTION_SYNC_PORT)
+    private readonly legacyConnectionSyncPort?: ILegacyConnectionSyncPort,
   ) {}
 
   async execute(
@@ -134,6 +141,11 @@ export class RegisterCadastralAndActivateUseCase {
         dto.meterNumber,
       );
     }
+
+    this.legacyConnectionSyncPort?.syncConnectionById(
+      activation?.connectionId || dto.cadastralKey,
+      dto.registratorId,
+    );
 
     return {
       solicitudId: dto.solicitudId,

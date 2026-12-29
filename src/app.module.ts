@@ -6,6 +6,7 @@ import { AppConnectionModulesUsingPostgreSQL } from './factory/postgresql/module
 import { AppConnectionModulesUsingMySQL } from './factory/mysql/modules-using-mysql.module';
 import { environments } from './settings/environments/environments';
 import { DatabasePersistenceModule } from './shared/connections/database/database-persistence.module';
+import { LegacySyncSharedModule } from './shared/legacy-sync/legacy-sync-shared.module';
 
 const connectionModules =
   environments.DATABASE_TYPE === 'mysql'
@@ -13,7 +14,12 @@ const connectionModules =
     : AppConnectionModulesUsingPostgreSQL;
 
 @Module({
-  imports: [HomeModule, connectionModules, DatabasePersistenceModule],
+  imports: [
+    HomeModule,
+    connectionModules,
+    DatabasePersistenceModule,
+    LegacySyncSharedModule,
+  ],
   controllers: [AppController],
   providers: [AppService],
 })

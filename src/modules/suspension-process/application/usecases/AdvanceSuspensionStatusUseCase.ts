@@ -1,4 +1,8 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import {
+  ILegacyConnectionSyncPort,
+  LEGACY_CONNECTION_SYNC_PORT,
+} from '../../../../shared/legacy-sync/domain/ports/legacy-connection-sync.port';
 import { RpcException } from '@nestjs/microservices';
 import { randomUUID } from 'crypto';
 import { SUSPENSION_REQUEST_TYPE_ID } from '../../domain/constants/suspension-process.constants';
@@ -33,6 +37,9 @@ export class AdvanceSuspensionStatusUseCase {
     private readonly notifications: INotificationPort,
     @Inject('IConnectionSuspendedEventPublisher')
     private readonly suspendedEventPublisher: IConnectionSuspendedEventPublisher,
+    @Optional()
+    @Inject(LEGACY_CONNECTION_SYNC_PORT)
+    private readonly legacyConnectionSyncPort?: ILegacyConnectionSyncPort,
   ) {}
 
   async execute(
@@ -199,6 +206,13 @@ export class AdvanceSuspensionStatusUseCase {
     } catch (notifyErr) {
       this.logger.warn(
         `⚠️ Error no bloqueante al notificar avance de suspensión: ${(notifyErr as Error).message}`,
+      );
+    }
+
+    if (suspensionApplied && current.connectionId) {
+      this.legacyConnectionSyncPort?.syncConnectionById(
+        current.connectionId,
+        userId,
       );
     }
 

@@ -1,4 +1,8 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import {
+  ILegacyConnectionSyncPort,
+  LEGACY_CONNECTION_SYNC_PORT,
+} from '../../../../shared/legacy-sync/domain/ports/legacy-connection-sync.port';
 import { RpcException } from '@nestjs/microservices';
 import { InterfaceStateHistoryRepository } from '../../domain/contracts/state-history.interface.repository';
 import { IStateHistoryEventPublisher } from '../../domain/contracts/state-history-event.publisher.interface';
@@ -29,6 +33,9 @@ export class ChangeConnectionStateUseCase {
     private readonly documentService: IDocumentService, // <-- Puerto de documentos
     @Inject('IConnectionSuspendedEventPublisher')
     private readonly suspendedEventPublisher: IConnectionSuspendedEventPublisher,
+    @Optional()
+    @Inject(LEGACY_CONNECTION_SYNC_PORT)
+    private readonly legacyConnectionSyncPort?: ILegacyConnectionSyncPort,
   ) {}
 
   async execute(
@@ -245,6 +252,11 @@ export class ChangeConnectionStateUseCase {
         );
       }
     }
+
+    this.legacyConnectionSyncPort?.syncConnectionById(
+      response.connectionId,
+      response.userId,
+    );
 
     return response;
   }

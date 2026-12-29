@@ -1,4 +1,8 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import {
+  ILegacyConnectionSyncPort,
+  LEGACY_CONNECTION_SYNC_PORT,
+} from '../../../../shared/legacy-sync/domain/ports/legacy-connection-sync.port';
 import { RpcException } from '@nestjs/microservices';
 import {
   IOwnerProcessRepository,
@@ -22,6 +26,9 @@ export class ExecuteDirectOwnerChangeUseCase {
   constructor(
     @Inject(OWNER_PROCESS_REPOSITORY)
     private readonly repository: IOwnerProcessRepository,
+    @Optional()
+    @Inject(LEGACY_CONNECTION_SYNC_PORT)
+    private readonly legacyConnectionSyncPort?: ILegacyConnectionSyncPort,
   ) {}
 
   async execute(
@@ -110,6 +117,11 @@ export class ExecuteDirectOwnerChangeUseCase {
 
     this.logger.log(
       `✅ Cambio directo de propietario ejecutado en acometida ${connection.connectionId}: ${connection.currentClientId} -> ${newClientId} (recordId=${newOwnerRecordId})`,
+    );
+
+    this.legacyConnectionSyncPort?.syncConnectionById(
+      connection.connectionId,
+      userId,
     );
 
     return OwnerProcessMapper.toHistoryEntryResponse(createdRecord);

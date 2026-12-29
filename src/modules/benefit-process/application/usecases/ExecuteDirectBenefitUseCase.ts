@@ -1,4 +1,8 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import {
+  ILegacyConnectionSyncPort,
+  LEGACY_CONNECTION_SYNC_PORT,
+} from '../../../../shared/legacy-sync/domain/ports/legacy-connection-sync.port';
 import { RpcException } from '@nestjs/microservices';
 import {
   BENEFIT_PROCESS_REPOSITORY,
@@ -23,6 +27,9 @@ export class ExecuteDirectBenefitUseCase {
   constructor(
     @Inject(BENEFIT_PROCESS_REPOSITORY)
     private readonly repository: IBenefitProcessRepository,
+    @Optional()
+    @Inject(LEGACY_CONNECTION_SYNC_PORT)
+    private readonly legacyConnectionSyncPort?: ILegacyConnectionSyncPort,
   ) {}
 
   async execute(
@@ -120,6 +127,11 @@ export class ExecuteDirectBenefitUseCase {
 
     this.logger.log(
       `✅ Beneficio directo ${benefitType} aplicado a acometida ${connCtx.connectionId} (beneficiario=${beneficiaryClientId}, id=${benefitId})`,
+    );
+
+    this.legacyConnectionSyncPort?.syncConnectionById(
+      connCtx.connectionId,
+      userId,
     );
 
     return BenefitProcessMapper.toBenefitRecordResponse(record);

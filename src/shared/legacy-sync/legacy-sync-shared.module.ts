@@ -1,0 +1,72 @@
+import { Global, Module } from '@nestjs/common';
+import { ClientsModule, Transport } from '@nestjs/microservices';
+import { environments } from '../../settings/environments/environments';
+import { DatabasePersistenceModule } from '../connections/database/database-persistence.module';
+import {
+  LEGACY_OUTBOX_SOURCE_SERVICE,
+  LegacyOutboxRelayService,
+} from './application/services/legacy-outbox-relay.service';
+import { LEGACY_OUTBOX_DISPATCHER } from './domain/contracts/legacy-outbox.dispatcher.interface';
+import { LEGACY_OUTBOX_REPOSITORY } from './domain/contracts/legacy-outbox.repository.interface';
+import { LEGACY_CONNECTION_SYNC_PORT } from './domain/ports/legacy-connection-sync.port';
+import { KafkaLegacyConnectionSyncAdapter } from './infrastructure/adapters/kafka-legacy-connection-sync.adapter';
+import {
+  CONNECTION_LEGACY_SYNC_KAFKA_CLIENT,
+  KafkaLegacyOutboxDispatcher,
+} from './infrastructure/dispatchers/kafka-legacy-outbox.dispatcher';
+import { PostgresLegacyOutboxRepository } from './infrastructure/repositories/postgresql-legacy-outbox.repository';
+
+@Global()
+@Module({
+  imports: [
+    DatabasePersistenceModule,
+    ClientsModule.register([
+      {
+        name: CONNECTION_LEGACY_SYNC_KAFKA_CLIENT,
+        transport: Transport.KAFKA,
+        options: {
+          client: {
+            clientId: `${environments.CONNECTION_KAFKA_CLIENT_ID}-legacy-outbox`,
+            brokers: [environments.KAFKA_BROKER_URL],
+            retry: { retries: 10, initialRetryTime: 500 },
+          },
+          consumer: {
+            groupId: `${environments.CONNECTION_KAFKA_GROUP_ID}-legacy-outbox-reply-v1`,
+            allowAutoTopicCreation: true,
+            sessionTimeout: 60000,
+            heartbeatInterval: 5000,
+            rebalanceTimeout: 120000,
+          },
+          producer: {
+            allowAutoTopicCreation: true,
+            idempotent: true,
+          },
+          subscribe: {
+            fromBeginning: false,
+          },
+        },
+      },
+    ]),
+  ],
+  providers: [
+    {
+      provide: LEGACY_OUTBOX_SOURCE_SERVICE,
+      useValue: 'connection',
+    },
+    {
+      provide: LEGACY_OUTBOX_REPOSITORY,
+      useClass: PostgresLegacyOutboxRepository,
+    },
+    {
+      provide: LEGACY_OUTBOX_DISPATCHER,
+      useClass: KafkaLegacyOutboxDispatcher,
+    },
+    LegacyOutboxRelayService,
+    {
+      provide: LEGACY_CONNECTION_SYNC_PORT,
+      useClass: KafkaLegacyConnectionSyncAdapter,
+    },
+  ],
+  exports: [LEGACY_CONNECTION_SYNC_PORT],
+})
+export class LegacySyncSharedModule {}

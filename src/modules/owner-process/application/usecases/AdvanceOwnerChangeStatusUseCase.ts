@@ -1,4 +1,8 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import {
+  ILegacyConnectionSyncPort,
+  LEGACY_CONNECTION_SYNC_PORT,
+} from '../../../../shared/legacy-sync/domain/ports/legacy-connection-sync.port';
 import { RpcException } from '@nestjs/microservices';
 import {
   IOwnerProcessRepository,
@@ -29,6 +33,9 @@ export class AdvanceOwnerChangeStatusUseCase {
     private readonly repository: IOwnerProcessRepository,
     @Inject('INotificationPort')
     private readonly notifications: INotificationPort,
+    @Optional()
+    @Inject(LEGACY_CONNECTION_SYNC_PORT)
+    private readonly legacyConnectionSyncPort?: ILegacyConnectionSyncPort,
   ) {}
 
   async execute(
@@ -160,6 +167,13 @@ export class AdvanceOwnerChangeStatusUseCase {
     } catch (notifyErr) {
       this.logger.warn(
         `⚠️ Error no bloqueante al notificar avance de cambio de titular: ${(notifyErr as Error).message}`,
+      );
+    }
+
+    if (ownershipTransferred && current.connectionId) {
+      this.legacyConnectionSyncPort?.syncConnectionById(
+        current.connectionId,
+        userId,
       );
     }
 

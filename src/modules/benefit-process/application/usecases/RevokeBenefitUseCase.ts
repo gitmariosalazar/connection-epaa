@@ -1,4 +1,8 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import {
+  ILegacyConnectionSyncPort,
+  LEGACY_CONNECTION_SYNC_PORT,
+} from '../../../../shared/legacy-sync/domain/ports/legacy-connection-sync.port';
 import { RpcException } from '@nestjs/microservices';
 import {
   BENEFIT_PROCESS_REPOSITORY,
@@ -16,6 +20,9 @@ export class RevokeBenefitUseCase {
   constructor(
     @Inject(BENEFIT_PROCESS_REPOSITORY)
     private readonly repository: IBenefitProcessRepository,
+    @Optional()
+    @Inject(LEGACY_CONNECTION_SYNC_PORT)
+    private readonly legacyConnectionSyncPort?: ILegacyConnectionSyncPort,
   ) {}
 
   async execute(dto: RevokeBenefitDto): Promise<BenefitRecordResponseDto> {
@@ -52,6 +59,13 @@ export class RevokeBenefitUseCase {
     this.logger.log(
       `✅ Beneficio ${benefitId} (acometida=${updated.connectionId}) revocado por motivo: ${terminationReason}`,
     );
+
+    if (updated.connectionId) {
+      this.legacyConnectionSyncPort?.syncConnectionById(
+        updated.connectionId,
+        userId,
+      );
+    }
 
     return BenefitProcessMapper.toBenefitRecordResponse(updated);
   }

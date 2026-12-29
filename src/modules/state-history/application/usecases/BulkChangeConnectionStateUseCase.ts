@@ -1,4 +1,8 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import {
+  ILegacyConnectionSyncPort,
+  LEGACY_CONNECTION_SYNC_PORT,
+} from '../../../../shared/legacy-sync/domain/ports/legacy-connection-sync.port';
 import { RpcException } from '@nestjs/microservices';
 import { InterfaceStateHistoryRepository } from '../../domain/contracts/state-history.interface.repository';
 import { BulkChangeConnectionStateRequest } from '../dto/request/bulk-change-connection-state.request';
@@ -14,6 +18,9 @@ export class BulkChangeConnectionStateUseCase {
   constructor(
     @Inject('InterfaceStateHistoryRepository')
     private readonly repository: InterfaceStateHistoryRepository,
+    @Optional()
+    @Inject(LEGACY_CONNECTION_SYNC_PORT)
+    private readonly legacyConnectionSyncPort?: ILegacyConnectionSyncPort,
   ) {}
 
   async execute(request: BulkChangeConnectionStateRequest): Promise<BulkStateChangeResponse> {
@@ -113,6 +120,13 @@ export class BulkChangeConnectionStateUseCase {
     this.logger.log(
       `💾 [USECASE: BulkChangeConnectionState] Bulk transition committed: ${updatedConnectionIds.length}/${uniqueSortedConnectionIds.length} connections updated to ${stateCatalog.name} (ID: ${request.newStateId}). Failed: ${failedConnectionIds.length}`,
     );
+
+    if (updatedConnectionIds.length > 0) {
+      this.legacyConnectionSyncPort?.syncConnectionsBatch(
+        updatedConnectionIds,
+        request.userId,
+      );
+    }
 
     return {
       totalRequested: uniqueSortedConnectionIds.length,
