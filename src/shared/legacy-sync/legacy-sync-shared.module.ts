@@ -10,7 +10,9 @@ import {
 import { LEGACY_OUTBOX_DISPATCHER } from './domain/contracts/legacy-outbox.dispatcher.interface';
 import { LEGACY_OUTBOX_REPOSITORY } from './domain/contracts/legacy-outbox.repository.interface';
 import { LEGACY_CONNECTION_SYNC_PORT } from './domain/ports/legacy-connection-sync.port';
+import { LEGACY_INCOME_DATA_SYNC_PORT } from './domain/ports/legacy-income-data-sync.port';
 import { KafkaLegacyConnectionSyncAdapter } from './infrastructure/adapters/kafka-legacy-connection-sync.adapter';
+import { KafkaLegacyIncomeDataSyncAdapter } from './infrastructure/adapters/kafka-legacy-income-data-sync.adapter';
 import {
   CONNECTION_LEGACY_SYNC_KAFKA_CLIENT,
   KafkaLegacyOutboxDispatcher,
@@ -69,7 +71,11 @@ const INSTANCE_SUFFIX = randomUUID().slice(0, 8);
       provide: LEGACY_CONNECTION_SYNC_PORT,
       useClass: KafkaLegacyConnectionSyncAdapter,
     },
+    {
+      provide: LEGACY_INCOME_DATA_SYNC_PORT,
+      useClass: KafkaLegacyIncomeDataSyncAdapter,
+    },
   ],
-  exports: [LEGACY_CONNECTION_SYNC_PORT],
+  exports: [LEGACY_CONNECTION_SYNC_PORT, LEGACY_INCOME_DATA_SYNC_PORT],
 })
 export class LegacySyncSharedModule {}

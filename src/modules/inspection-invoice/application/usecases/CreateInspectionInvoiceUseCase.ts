@@ -111,7 +111,9 @@ export class CreateInspectionInvoiceUseCase {
         });
       }
 
-      // 3. Link `FACTURA_INSPECCION` origin in `public.factura_origen` (exclusive-arc compliant, non-blocking)
+      // 3. Link `FACTURA_INSPECCION` origin in `public.factura_origen` (exclusive-arc compliant, non-blocking).
+      //    La sincronización hacia `dbo.Datos_ingreso` (SQL Server 2000/2022) se dispara desde `billing`
+      //    como única fuente de verdad al emitir `public.factura` y vincular su origen.
       await this.attachInspectionOriginSafely(
         billingInvoice.invoiceId,
         createdInvoice.invoiceId,

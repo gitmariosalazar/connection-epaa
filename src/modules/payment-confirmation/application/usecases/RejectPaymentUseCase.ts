@@ -1,6 +1,10 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { InterfacePaymentConfirmationRepository } from '../../domain/contracts/payment-confirmation.interface.repository';
 import { RejectPaymentRequest } from '../dto/request/reject-payment.request';
+import {
+  ILegacyIncomeDataSyncPort,
+  LEGACY_INCOME_DATA_SYNC_PORT,
+} from '../../../../shared/legacy-sync/domain/ports/legacy-income-data-sync.port';
 
 /**
  * Fase de Rechazo de Comprobante
@@ -11,6 +15,9 @@ export class RejectPaymentUseCase {
   constructor(
     @Inject('InterfacePaymentConfirmationRepository')
     private readonly repository: InterfacePaymentConfirmationRepository,
+    @Optional()
+    @Inject(LEGACY_INCOME_DATA_SYNC_PORT)
+    private readonly legacyIncomeDataSync?: ILegacyIncomeDataSyncPort,
   ) {}
 
   async execute(dto: RejectPaymentRequest): Promise<{ solicitudId: string; newStatus: string }> {
@@ -27,6 +34,12 @@ export class RejectPaymentUseCase {
       'FACTURA_INSPECCION_EMITIDA',
       dto.adminId,
       `Comprobante de pago rechazado: ${dto.reason}`,
+    );
+
+    // 2.5 Sincronizar reversión a pendiente hacia dbo.Datos_ingreso en SQL Server Legacy (Outbox)
+    this.legacyIncomeDataSync?.syncInspectionInvoiceById(
+      dto.invoiceId,
+      dto.adminId,
     );
 
     return { solicitudId, newStatus: 'FACTURA_INSPECCION_EMITIDA' };

@@ -1,9 +1,13 @@
-import { Inject } from '@nestjs/common';
+import { Inject, Optional } from '@nestjs/common';
 import { InterfaceInspectionInvoiceRepository } from '../../domain/contracts/inspection-invoice.interface.repository';
 import { UpdateInspectionInvoiceRequest } from '../dto/request/update-inspection-invoice.request';
 import { InspectionInvoiceResponse } from '../dto/response/inspection-invoice.response';
 import { RpcException } from '@nestjs/microservices';
 import { statusCode } from '../../../../settings/environments/status-code';
+import {
+  ILegacyIncomeDataSyncPort,
+  LEGACY_INCOME_DATA_SYNC_PORT,
+} from '../../../../shared/legacy-sync/domain/ports/legacy-income-data-sync.port';
 import { InspectionInvoiceModel } from '../../domain/schemas/models/InspectionInvoiceModel';
 import { InspectionInvoiceMapper } from '../mappers/inspection-invoice.mapper';
 import { UploadFileService } from '../../../documents/application/services/upload-file.service';
@@ -11,14 +15,19 @@ import { UploadFileService } from '../../../documents/application/services/uploa
 export class UpdateInspectionInvoiceUseCase {
   private readonly inspectionInvoiceRepository: InterfaceInspectionInvoiceRepository;
   private readonly uploadFileService: UploadFileService;
+  private readonly legacyIncomeDataSync?: ILegacyIncomeDataSyncPort;
 
   constructor(
     @Inject('InterfaceInspectionInvoiceRepository')
     inspectionInvoiceRepository: InterfaceInspectionInvoiceRepository,
     uploadFileService: UploadFileService,
+    @Optional()
+    @Inject(LEGACY_INCOME_DATA_SYNC_PORT)
+    legacyIncomeDataSync?: ILegacyIncomeDataSyncPort,
   ) {
     this.inspectionInvoiceRepository = inspectionInvoiceRepository;
     this.uploadFileService = uploadFileService;
+    this.legacyIncomeDataSync = legacyIncomeDataSync;
   }
 
   async execute(
@@ -81,6 +90,11 @@ export class UpdateInspectionInvoiceUseCase {
           message: 'Failed to update inspection invoice',
         });
       }
+
+      this.legacyIncomeDataSync?.syncInspectionInvoiceById(
+        updatedInvoice.invoiceId,
+        updatedInvoice.collectorId ?? null,
+      );
 
       return InspectionInvoiceMapper.toResponse(updatedInvoice);
     } catch (error) {

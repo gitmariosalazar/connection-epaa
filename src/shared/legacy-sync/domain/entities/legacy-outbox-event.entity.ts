@@ -4,7 +4,7 @@ export type LegacyOutboxStatus =
   | 'SYNCED'
   | 'FAILED';
 
-export type LegacyOutboxEntityType = 'CITIZEN' | 'CONNECTION';
+export type LegacyOutboxEntityType = 'CITIZEN' | 'CONNECTION' | 'INCOME_DATA';
 
 export type LegacyOutboxSourceService = 'clients' | 'companies' | 'connection';
 
