@@ -1,10 +1,4 @@
-import {
-  Inject,
-  Injectable,
-  Logger,
-  OnModuleDestroy,
-  OnModuleInit,
-} from '@nestjs/common';
+import { Inject, Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
 import { ClientKafka } from '@nestjs/microservices';
 import { firstValueFrom, timeout } from 'rxjs';
 import type { ILegacyOutboxDispatcher } from '../../domain/contracts/legacy-outbox.dispatcher.interface';
@@ -13,35 +7,24 @@ import type { LegacyOutboxEvent } from '../../domain/entities/legacy-outbox-even
 export const CONNECTION_LEGACY_SYNC_KAFKA_CLIENT =
   'CONNECTION_LEGACY_SYNC_KAFKA_CLIENT';
 const EPAA_LEGACY_TOPIC = 'epaa_database_legacy_topic';
-const DISPATCH_ACK_TIMEOUT_MS = 15000;
+const DISPATCH_ACK_TIMEOUT_MS = 20000;
 
 @Injectable()
 export class KafkaLegacyOutboxDispatcher
-  implements ILegacyOutboxDispatcher, OnModuleInit, OnModuleDestroy
+  implements ILegacyOutboxDispatcher, OnModuleDestroy
 {
   private readonly logger = new Logger(KafkaLegacyOutboxDispatcher.name);
   private subscribed = false;
+  private connected = false;
 
   constructor(
     @Inject(CONNECTION_LEGACY_SYNC_KAFKA_CLIENT)
     private readonly kafkaClient: ClientKafka,
   ) {}
 
-  public async onModuleInit(): Promise<void> {
-    try {
-      this.subscribeOnce();
-      await this.kafkaClient.connect();
-    } catch (error: unknown) {
-      this.logger.warn(
-        `⚠️ [OUTBOX-KAFKA] Deferred Kafka connect (will retry automatically on flush): ${
-          error instanceof Error ? error.message : String(error)
-        }`,
-      );
-      await this.kafkaClient.close().catch(() => undefined);
-    }
-  }
-
   public async onModuleDestroy(): Promise<void> {
+    if (!this.connected) return;
+    this.connected = false;
     await this.kafkaClient.close().catch(() => undefined);
   }
 
@@ -52,7 +35,7 @@ export class KafkaLegacyOutboxDispatcher
       `📤 [OUTBOX-KAFKA:SEND][${event.sourceService}] outboxId=${event.outboxId} attempt=${event.attempts + 1} entity=${event.entityType} key=${event.entityKey} pattern=${event.kafkaPattern} payload=${this.safeJson(event.payload)}`,
     );
     try {
-      await this.kafkaClient.connect();
+      await this.ensureConnected();
       const response = await firstValueFrom(
         this.kafkaClient
           .send<unknown>(EPAA_LEGACY_TOPIC, {
@@ -69,10 +52,20 @@ export class KafkaLegacyOutboxDispatcher
         `❌ [OUTBOX-KAFKA:ERROR][${event.sourceService}] outboxId=${event.outboxId} entity=${event.entityType} key=${event.entityKey} pattern=${event.kafkaPattern} durationMs=${Date.now() - startedAt} error=${error instanceof Error ? error.message : this.safeJson(error)} payload=${this.safeJson(event.payload)}`,
       );
       if (this.isTransportError(error)) {
+        this.connected = false;
         await this.kafkaClient.close().catch(() => undefined);
       }
       throw error;
     }
+  }
+
+  private async ensureConnected(): Promise<void> {
+    if (this.connected) return;
+    await this.kafkaClient.connect();
+    this.connected = true;
+    this.logger.log(
+      `🔌 [OUTBOX-KAFKA] Connected reply consumer for ${EPAA_LEGACY_TOPIC}.reply`,
+    );
   }
 
   private safeJson(value: unknown): string {
@@ -92,7 +85,7 @@ export class KafkaLegacyOutboxDispatcher
   private isTransportError(error: unknown): boolean {
     const text =
       error instanceof Error ? error.message : String(error ?? '');
-    return /timeout|disconnect|broker|econnrefused|closed|topic|partition/i.test(
+    return /disconnect|broker|econnrefused|closed|unknown_topic|topic-partition|not_coordinator|invalid.*topic/i.test(
       text,
     );
   }

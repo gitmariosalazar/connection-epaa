@@ -28,10 +28,16 @@ const STALE_LOCK_SECONDS = 120;
 export class LegacyOutboxRelayService
   implements OnModuleInit, OnModuleDestroy
 {
+  private static readonly activeRelays = new Map<
+    LegacyOutboxSourceService,
+    LegacyOutboxRelayService
+  >();
+
   private readonly logger = new Logger(LegacyOutboxRelayService.name);
   private pollTimer: ReturnType<typeof setInterval> | null = null;
   private isFlushing = false;
   private schemaReady = false;
+  private isPrimaryInstance = false;
 
   constructor(
     @Inject(LEGACY_OUTBOX_SOURCE_SERVICE)
@@ -49,6 +55,16 @@ export class LegacyOutboxRelayService
       );
       return;
     }
+
+    if (LegacyOutboxRelayService.activeRelays.has(this.sourceService)) {
+      this.logger.log(
+        `ℹ️ [OUTBOX:${this.sourceService}] Secondary Nest context detected; delegating flushes to primary relay instance.`,
+      );
+      return;
+    }
+
+    this.isPrimaryInstance = true;
+    LegacyOutboxRelayService.activeRelays.set(this.sourceService, this);
 
     this.schemaReady = await this.outboxRepository.ensureSchema();
 
@@ -70,10 +86,23 @@ export class LegacyOutboxRelayService
       clearInterval(this.pollTimer);
       this.pollTimer = null;
     }
+    if (
+      this.isPrimaryInstance &&
+      LegacyOutboxRelayService.activeRelays.get(this.sourceService) === this
+    ) {
+      LegacyOutboxRelayService.activeRelays.delete(this.sourceService);
+    }
   }
 
   public triggerFlush(): void {
-    if (!this.isSyncEnabled() || this.isFlushing) return;
+    if (!this.isSyncEnabled()) return;
+    const primary =
+      LegacyOutboxRelayService.activeRelays.get(this.sourceService) ?? this;
+    if (primary !== this) {
+      primary.triggerFlush();
+      return;
+    }
+    if (this.isFlushing) return;
     void this.flushPendingBatch();
   }
 

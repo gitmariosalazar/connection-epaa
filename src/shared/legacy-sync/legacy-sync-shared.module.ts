@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import { Global, Module } from '@nestjs/common';
 import { ClientsModule, Transport } from '@nestjs/microservices';
 import { environments } from '../../settings/environments/environments';
@@ -16,6 +17,8 @@ import {
 } from './infrastructure/dispatchers/kafka-legacy-outbox.dispatcher';
 import { PostgresLegacyOutboxRepository } from './infrastructure/repositories/postgresql-legacy-outbox.repository';
 
+const INSTANCE_SUFFIX = randomUUID().slice(0, 8);
+
 @Global()
 @Module({
   imports: [
@@ -26,12 +29,12 @@ import { PostgresLegacyOutboxRepository } from './infrastructure/repositories/po
         transport: Transport.KAFKA,
         options: {
           client: {
-            clientId: `${environments.CONNECTION_KAFKA_CLIENT_ID}-legacy-outbox`,
+            clientId: `${environments.CONNECTION_KAFKA_CLIENT_ID}-legacy-outbox-${INSTANCE_SUFFIX}`,
             brokers: [environments.KAFKA_BROKER_URL],
             retry: { retries: 10, initialRetryTime: 500 },
           },
           consumer: {
-            groupId: `${environments.CONNECTION_KAFKA_GROUP_ID}-legacy-outbox-reply-v1`,
+            groupId: `${environments.CONNECTION_KAFKA_GROUP_ID}-legacy-outbox-reply-${INSTANCE_SUFFIX}`,
             allowAutoTopicCreation: true,
             sessionTimeout: 60000,
             heartbeatInterval: 5000,
