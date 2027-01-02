@@ -324,6 +324,8 @@ export class PostgresqlConnectionPersistence implements InterfaceConnectionRepos
             a.zona_id as "zone_id",
             a.zona_code as "zone_code",
             a.zona_name as "zone_name",
+            a.parroquia_id as "parish_id",
+            par.nombre as "parish_name",
             COALESCE(count(CASE WHEN im.estado <> 'RESUELTO' THEN 1 END ), 0) as incidents,
             a.tipo_acometida as "connection_type",
             pct.nombre as "connection_type_name"
@@ -333,13 +335,14 @@ export class PostgresqlConnectionPersistence implements InterfaceConnectionRepos
         LEFT JOIN cat_estados_acometida est ON a.estado_id = est.id_estado
         LEFT JOIN incidente_medidor im ON a.acometida_id = im.acometida_id
         LEFT JOIN acometidas.tipo_acometida pct ON a.tipo_acometida = pct.codigo
+        LEFT JOIN public.parroquia par ON par.parroquia_id = a.parroquia_id
         WHERE a.acometida_id = ?
         GROUP BY a.acometida_id, a.cliente_id, a.tarifa_id, ct.nombre, a.numero_medidor, a.sector,
                 a.cuenta, a.clave_catastral, a.numero_contrato, a.alcantarillado, a.estado_id,
                 est.nombre, est.permite_lectura, a.direccion, a.fecha_instalacion, a.numero_personas,
                 a.zona, a.coordenadas, a.referencia, a.metadata, a.altitud, a.precision, a.fecha_geolocalizacion,
                 a.zona_geometrica, a.predio_clave_catastral, a.zona_id, a.zona_code, a.zona_name,
-                a.tipo_acometida, pct.nombre
+                a.parroquia_id, par.nombre, a.tipo_acometida, pct.nombre
         ORDER BY a.created_at DESC, a.acometida_id;
       `;
       const params: string[] = [connectionId];
@@ -403,6 +406,8 @@ export class PostgresqlConnectionPersistence implements InterfaceConnectionRepos
           a.zona_id as "zone_id",
           a.zona_code as "zone_code",
           a.zona_name as "zone_name",
+          a.parroquia_id as "parish_id",
+          par.nombre as "parish_name",
           COALESCE(count(CASE WHEN im.estado <> 'RESUELTO' THEN 1 END ), 0) as incidents,
           a.tipo_acometida as "connection_type",
           pct.nombre as "connection_type_name"
@@ -413,13 +418,14 @@ export class PostgresqlConnectionPersistence implements InterfaceConnectionRepos
       LEFT JOIN cat_estados_acometida est ON a.estado_id = est.id_estado
       LEFT JOIN public.incidente_medidor im on a.acometida_id = im.acometida_id
       LEFT JOIN acometidas.tipo_acometida pct ON a.tipo_acometida = pct.codigo
+      LEFT JOIN public.parroquia par ON par.parroquia_id = a.parroquia_id
       WHERE a.sector = ?
       GROUP BY a.acometida_id, a.cliente_id, a.tarifa_id, ct.nombre, a.numero_medidor, a.sector,
                 a.cuenta, a.clave_catastral, a.numero_contrato, a.alcantarillado, a.estado_id,
                 est.nombre, est.permite_lectura, a.direccion, a.fecha_instalacion, a.numero_personas,
                 a.zona, a.coordenadas, a.referencia, a.metadata, a.altitud, a.precision, a.fecha_geolocalizacion,
                 a.zona_geometrica, a.predio_clave_catastral, a.zona_id, a.zona_code, a.zona_name,
-                a.tipo_acometida, pct.nombre
+                a.parroquia_id, par.nombre, a.tipo_acometida, pct.nombre
       ORDER BY a.created_at DESC,a.acometida_id
       LIMIT ? OFFSET ?;
     `;
@@ -484,6 +490,8 @@ export class PostgresqlConnectionPersistence implements InterfaceConnectionRepos
           a.zona_id as "zone_id",
           a.zona_code as "zone_code",
           a.zona_name as "zone_name",
+          a.parroquia_id as "parish_id",
+          par.nombre as "parish_name",
           COALESCE(count(CASE WHEN im.estado <> 'RESUELTO' THEN 1 END ), 0) as incidents,
           a.tipo_acometida as "connection_type",
           pct.nombre as "connection_type_name"
@@ -494,13 +502,14 @@ export class PostgresqlConnectionPersistence implements InterfaceConnectionRepos
       LEFT JOIN cat_estados_acometida est ON a.estado_id = est.id_estado
       LEFT JOIN public.incidente_medidor im on a.acometida_id = im.acometida_id
       LEFT JOIN acometidas.tipo_acometida pct ON a.tipo_acometida = pct.codigo
+      LEFT JOIN public.parroquia par ON par.parroquia_id = a.parroquia_id
       WHERE a.cliente_id = ?
       GROUP BY a.acometida_id, a.cliente_id, a.tarifa_id, pct.nombre, a.numero_medidor, a.sector,
                 a.cuenta, a.clave_catastral, a.numero_contrato, a.alcantarillado, a.estado_id,
                 est.nombre, est.permite_lectura, a.direccion, a.fecha_instalacion, a.numero_personas,
                 a.zona, a.coordenadas, a.referencia, a.metadata, a.altitud, a.precision, a.fecha_geolocalizacion,
                 a.zona_geometrica, a.predio_clave_catastral, a.zona_id, a.zona_code, a.zona_name,
-                a.tipo_acometida, pct.nombre, ct.nombre
+                a.parroquia_id, par.nombre, a.tipo_acometida, pct.nombre, ct.nombre
       ORDER BY a.created_at DESC,a.acometida_id
       LIMIT ? OFFSET ?;
     `;
@@ -564,6 +573,8 @@ export class PostgresqlConnectionPersistence implements InterfaceConnectionRepos
             a.zona_id as "zone_id",
             a.zona_code as "zone_code",
             a.zona_name as "zone_name",
+            a.parroquia_id as "parish_id",
+            par.nombre as "parish_name",
             COALESCE(count(CASE WHEN im.estado <> 'RESUELTO' THEN 1 END ), 0) as incidents,
             a.tipo_acometida as "connection_type",
             pct.nombre as "connection_type_name"
@@ -574,11 +585,12 @@ export class PostgresqlConnectionPersistence implements InterfaceConnectionRepos
         LEFT JOIN cat_estados_acometida est ON a.estado_id = est.id_estado
         LEFT JOIN public.incidente_medidor im on a.acometida_id = im.acometida_id
         LEFT JOIN acometidas.tipo_acometida pct ON a.tipo_acometida = pct.codigo
+        LEFT JOIN public.parroquia par ON par.parroquia_id = a.parroquia_id
         group by a.acometida_id, a.cliente_id, a.tarifa_id, pct.nombre, a.numero_medidor, a.sector,
                 a.cuenta, a.clave_catastral, a.numero_contrato, a.alcantarillado, a.estado_id,
                 est.nombre, est.permite_lectura, a.direccion, a.fecha_instalacion, a.numero_personas,
                 a.zona, a.coordenadas, a.referencia, a.metadata, a.altitud, a.precision, a.fecha_geolocalizacion,
-                a.zona_geometrica, a.predio_clave_catastral, a.zona_id, a.created_at,
+                a.zona_geometrica, a.predio_clave_catastral, a.zona_id, a.parroquia_id, par.nombre, a.created_at,
                 a.tipo_acometida, pct.nombre, ct.nombre
         ORDER BY a.created_at DESC,a.acometida_id
         LIMIT ? OFFSET ?;
@@ -651,10 +663,11 @@ export class PostgresqlConnectionPersistence implements InterfaceConnectionRepos
           precision,
           fecha_geolocalizacion,
           predio_clave_catastral,
-          zona_id
+          zona_id,
+          parroquia_id
         ) VALUES (
           ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-          ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+          ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
         )
         RETURNING
           acometida_id as "connection_id",
@@ -682,6 +695,8 @@ export class PostgresqlConnectionPersistence implements InterfaceConnectionRepos
           zona_id as "zone_id",
           '' as "zone_code",
           '' as "zone_name",
+          parroquia_id as "parish_id",
+          (SELECT par.nombre FROM public.parroquia par WHERE par.parroquia_id = acometida.parroquia_id) as "parish_name",
           0 AS incidents,
           tipo_acometida as "connection_type",
           '' as "connection_type_name"
@@ -710,6 +725,7 @@ export class PostgresqlConnectionPersistence implements InterfaceConnectionRepos
             connection.getConnectionGeolocationDate(),
             connection.getPropertyCadastralKey(),
             connection.getZoneId(),
+            connection.getParishId(),
           ];
 
           const result = await client.query<ConnectionSqlResponse>(
@@ -791,7 +807,8 @@ export class PostgresqlConnectionPersistence implements InterfaceConnectionRepos
           precision = COALESCE(?, precision),
           fecha_geolocalizacion = COALESCE(?, fecha_geolocalizacion),
           predio_clave_catastral = ?,
-          zona_id = COALESCE(?, zona_id)
+          zona_id = COALESCE(?, zona_id),
+          parroquia_id = ?
         WHERE acometida_id = ?
         RETURNING
           acometida_id as "connection_id",
@@ -819,6 +836,8 @@ export class PostgresqlConnectionPersistence implements InterfaceConnectionRepos
           zona_id as "zone_id",
           '' as "zone_code",
           '' as "zone_name",
+          parroquia_id as "parish_id",
+          (SELECT par.nombre FROM public.parroquia par WHERE par.parroquia_id = acometida.parroquia_id) as "parish_name",
           0 AS incidents,
           tipo_acometida as "connection_type",
           '' as "connection_type_name";
@@ -845,6 +864,7 @@ export class PostgresqlConnectionPersistence implements InterfaceConnectionRepos
             connection.getConnectionGeolocationDate(),
             connection.getPropertyCadastralKey(),
             connection.getZoneId(),
+            connection.getParishId(),
             connectionId,
           ];
 
@@ -944,6 +964,8 @@ export class PostgresqlConnectionPersistence implements InterfaceConnectionRepos
             a.zona_id                    AS "zone_id",
             z.codigo                     AS "zone_code",
             z.nombre                     AS "zone_name",
+            a.parroquia_id               AS "parish_id",
+            par.nombre                   AS "parish_name",
             -- Client Data
             c.cliente_id                  AS "client_id",
             COALESCE(ci.nombres || ' ' || ci.apellidos, e.razon_social) AS "client_name",
@@ -972,6 +994,7 @@ export class PostgresqlConnectionPersistence implements InterfaceConnectionRepos
         LEFT JOIN categoria ct ON t.categoria_id = ct.categoria_id
         LEFT JOIN tipo_predio tp    ON tp.tipo_predio_id = p.tipo_predio_id
         LEFT JOIN public.zona z    ON z.zona_id = a.zona_id
+        LEFT JOIN public.parroquia par ON par.parroquia_id = a.parroquia_id
         LEFT JOIN cat_estados_acometida est ON a.estado_id = est.id_estado
         WHERE a.acometida_id = ?;
       `;
@@ -1036,6 +1059,8 @@ export class PostgresqlConnectionPersistence implements InterfaceConnectionRepos
             a.zona_id                    AS "zone_id",
             z.codigo                     AS "zone_code",
             z.nombre                     AS "zone_name",
+            a.parroquia_id               AS "parish_id",
+            par.nombre                   AS "parish_name",
             a.tipo_acometida              AS "connection_type",
             cta.nombre                     AS "connection_type_name",
             (
@@ -1184,6 +1209,7 @@ export class PostgresqlConnectionPersistence implements InterfaceConnectionRepos
         LEFT JOIN categoria ct ON t.categoria_id = ct.categoria_id
         LEFT JOIN tipo_predio tp    ON tp.tipo_predio_id = p.tipo_predio_id
         LEFT JOIN public.zona z     ON z.zona_id = a.zona_id
+        LEFT JOIN public.parroquia par ON par.parroquia_id = a.parroquia_id
         LEFT JOIN cat_estados_acometida est ON a.estado_id = est.id_estado
         LEFT JOIN acometidas.tipo_acometida cta ON a.tipo_acometida = cta.codigo
         LEFT JOIN LATERAL (
@@ -1261,6 +1287,8 @@ export class PostgresqlConnectionPersistence implements InterfaceConnectionRepos
             a.zona_id                     AS "zone_id",
             z.codigo                      AS "zone_code",
             z.nombre                      AS "zone_name",
+            a.parroquia_id                AS "parish_id",
+            par.nombre                    AS "parish_name",
             a.tipo_acometida              AS "connection_type",
             cta.nombre                     AS "connection_type_name",
             (
@@ -1375,6 +1403,7 @@ export class PostgresqlConnectionPersistence implements InterfaceConnectionRepos
         INNER JOIN tarifa t            ON t.tarifa_id = a.tarifa_id
         INNER JOIN categoria cat ON t.categoria_id = cat.categoria_id
         LEFT JOIN public.zona z on z.zona_id = a.zona_id
+        LEFT JOIN public.parroquia par ON par.parroquia_id = a.parroquia_id
         LEFT JOIN cat_estados_acometida est ON a.estado_id = est.id_estado
         LEFT JOIN acometidas.tipo_acometida cta ON cta.codigo = a.tipo_acometida
         
@@ -1463,6 +1492,8 @@ export class PostgresqlConnectionPersistence implements InterfaceConnectionRepos
             a.zona_id                    AS "zone_id",
             z.codigo                     AS "zone_code",
             z.nombre                     AS "zone_name",
+            a.parroquia_id               AS "parish_id",
+            par.nombre                   AS "parish_name",
             a.tipo_acometida              AS "connection_type",
             cta.nombre                     AS "connection_type_name",
             (
@@ -1652,6 +1683,7 @@ export class PostgresqlConnectionPersistence implements InterfaceConnectionRepos
         LEFT JOIN tarifa t            ON t.tarifa_id = a.tarifa_id
         LEFT JOIN categoria ct ON t.categoria_id = ct.categoria_id
         LEFT JOIN public.zona z       ON z.zona_id = a.zona_id
+        LEFT JOIN public.parroquia par ON par.parroquia_id = a.parroquia_id
         LEFT JOIN cat_estados_acometida est ON a.estado_id = est.id_estado
         LEFT JOIN acometidas.tipo_acometida cta ON cta.codigo = a.tipo_acometida
         LEFT JOIN acometida_beneficio ab on a.acometida_id = ab.acometida_id and a.cliente_id = ab.cliente_id
@@ -1722,6 +1754,8 @@ export class PostgresqlConnectionPersistence implements InterfaceConnectionRepos
             connectionAccount: 'a.cuenta::text',
             connectionContractNumber: 'a.numero_contrato',
             connectionReference: 'a.referencia',
+            parishId: 'a.parroquia_id',
+            parishName: 'par.nombre',
           };
           const dbField = fieldMap[searchField];
           if (dbField) {
@@ -1838,6 +1872,8 @@ export class PostgresqlConnectionPersistence implements InterfaceConnectionRepos
         a.zona_id AS "zone_id",
         z.codigo AS "zone_code",
         z.nombre AS "zone_name",
+        a.parroquia_id AS "parish_id",
+        par.nombre AS "parish_name",
         a.tiene_fachada AS "connection_has_facade",
         a.updated_at AS "updated_at",
         (
@@ -1855,6 +1891,7 @@ export class PostgresqlConnectionPersistence implements InterfaceConnectionRepos
       INNER JOIN tarifa t ON t.tarifa_id = a.tarifa_id
       INNER JOIN categoria ct ON t.categoria_id = ct.categoria_id
       LEFT JOIN public.zona z ON z.zona_id = a.zona_id
+      LEFT JOIN public.parroquia par ON par.parroquia_id = a.parroquia_id
       LEFT JOIN cat_estados_acometida est ON a.estado_id = est.id_estado
       LEFT JOIN public.incidente_medidor im ON a.acometida_id = im.acometida_id
       LEFT JOIN acometidas.tipo_acometida pct ON pct.codigo = a.tipo_acometida
@@ -1865,6 +1902,7 @@ export class PostgresqlConnectionPersistence implements InterfaceConnectionRepos
         est.nombre, est.permite_lectura, a.direccion, a.fecha_instalacion, a.numero_personas,
         a.zona, a.coordenadas, a.referencia, a.metadata, a.altitud, a.precision, a.fecha_geolocalizacion,
         a.zona_geometrica, a.predio_clave_catastral, a.zona_id, z.codigo, z.nombre,
+        a.parroquia_id, par.nombre,
         a.tipo_acometida, pct.nombre, a.tiene_fachada,
         COALESCE(ci.nombres || ' ' || ci.apellidos, e.razon_social), -- ✅ Corregido
         COALESCE(ci.direccion, e.direccion)

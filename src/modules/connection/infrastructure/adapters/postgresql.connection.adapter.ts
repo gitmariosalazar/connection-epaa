@@ -62,6 +62,8 @@ export class ConnectionSqlAdapter {
       zoneId: connection.zone_id,
       zoneCode: connection.zone_code,
       zoneName: connection.zone_name,
+      parishId: connection.parish_id ?? null,
+      parishName: connection.parish_name ?? null,
       connectionHasFacade: connection.connection_has_facade,
       incidents: connection.incidents, // Total incidents associated with the connection
       connectionType: connection.connection_type,
@@ -189,6 +191,8 @@ export class ConnectionSqlAdapter {
       zoneId: connection.zone_id,
       zoneCode: connection.zone_code,
       zoneName: connection.zone_name,
+      parishId: connection.parish_id ?? null,
+      parishName: connection.parish_name ?? null,
       incidents: connection.incidents, // Total incidents associated with the connection
       connectionType: connection.connection_type,
       connectionTypeName: connection.connection_type_name,
@@ -291,6 +295,8 @@ export class ConnectionSqlAdapter {
       zoneId: connection.zone_id,
       zoneCode: connection.zone_code,
       zoneName: connection.zone_name,
+      parishId: connection.parish_id ?? null,
+      parishName: connection.parish_name ?? null,
       connectionType: connection.connection_type,
       connectionTypeName: connection.connection_type_name,
       // Client Data
@@ -372,6 +378,8 @@ export class ConnectionSqlAdapter {
       zoneId: connection.zone_id,
       zoneCode: connection.zone_code,
       zoneName: connection.zone_name,
+      parishId: connection.parish_id ?? null,
+      parishName: connection.parish_name ?? null,
       incidents: connection.incidents, // Total incidents associated with the connection
       connectionType: connection.connection_type,
       connectionTypeName: connection.connection_type_name,

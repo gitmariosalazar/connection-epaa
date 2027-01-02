@@ -25,6 +25,7 @@ export class UpdateConnectionRequest {
   propertyCadastralKey: string;
   zoneId: number;
   userId?: string; // ID del usuario que realiza la actualización, si aplica
+  parishId?: string | null;
 
   constructor(
     connectionId: string,
@@ -53,6 +54,7 @@ export class UpdateConnectionRequest {
     propertyCadastralKey: string,
     zoneId: number,
     userId?: string,
+    parishId?: string | null,
   ) {
     this.connectionId = connectionId;
     this.clientId = clientId;
@@ -80,5 +82,6 @@ export class UpdateConnectionRequest {
     this.propertyCadastralKey = propertyCadastralKey;
     this.zoneId = zoneId;
     this.userId = userId;
+    this.parishId = parishId;
   }
 }

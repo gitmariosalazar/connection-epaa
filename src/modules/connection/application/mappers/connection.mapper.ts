@@ -44,6 +44,8 @@ export class ConnectionMapper {
       connection.connectionGeometricZone,
       connection.propertyCadastralKey,
       connection.zoneId,
+      connection.userId,
+      connection.parishId ?? null,
     );
   }
 
@@ -110,6 +112,10 @@ export class ConnectionMapper {
         ? connection.propertyCadastralKey
         : existingConnection['propertyCadastralKey'],
       connection.zoneId || existingConnection['zoneId'],
+      connection.userId ?? existingConnection.getUserId(),
+      connection.parishId !== undefined
+        ? connection.parishId
+        : existingConnection.getParishId(),
     );
     return connectionModel;
   }
@@ -146,6 +152,8 @@ export class ConnectionMapper {
       response.connectionGeometricZone,
       response.propertyCadastralKey,
       response.zoneId,
+      undefined,
+      response.parishId ?? null,
     );
   }
 }

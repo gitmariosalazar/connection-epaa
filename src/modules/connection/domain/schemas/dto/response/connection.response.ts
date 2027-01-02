@@ -31,6 +31,8 @@ export interface ConnectionResponse {
   zoneId: number;
   zoneCode: string;
   zoneName: string;
+  parishId?: string | null;
+  parishName?: string | null;
   connectionHasFacade: boolean;
   incidents: number; // Total incidents associated with the connection
   connectionType: string | null;
@@ -79,6 +81,8 @@ export interface ConnectionAndPropertyResponse {
   zoneId: number;
   zoneCode: string;
   zoneName: string;
+  parishId?: string | null;
+  parishName?: string | null;
   incidents: number; // Total incidents associated with the connection
   connectionType: string | null;
   connectionTypeName: string | null;
@@ -169,6 +173,8 @@ export interface ConnectionWithPropertyResponse {
   zoneId: number;
   zoneCode: string;
   zoneName: string;
+  parishId?: string | null;
+  parishName?: string | null;
   connectionType: string | null;
   connectionTypeName: string | null;
   // Client Data
@@ -224,6 +230,8 @@ export interface ConnectionWithoutPropertyResponse {
   zoneId: number;
   zoneCode: string;
   zoneName: string;
+  parishId?: string | null;
+  parishName?: string | null;
   incidents: number; // Total incidents associated with the connection
   connectionType: string | null;
   connectionTypeName: string | null;

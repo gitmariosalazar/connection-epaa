@@ -25,6 +25,13 @@ export class ConnectionModel {
   private propertyCadastralKey: string;
   private zoneId: number;
   private userId?: string; // ID del usuario que realiza la acción, si aplica
+  private parishId: string | null = null;
+
+  private static normalizeOptionalText(value?: string | null): string | null {
+    if (typeof value !== 'string') return null;
+    const trimmed = value.trim();
+    return trimmed.length > 0 ? trimmed : null;
+  }
 
   // ✅ Único constructor (simula vacío o completo)
   constructor(
@@ -53,6 +60,7 @@ export class ConnectionModel {
     propertyCadastralKey: string = '',
     zoneId: number = 0,
     userId?: string,
+    parishId?: string | null,
   ) {
     this.connectionId = connectionId;
     this.clientId = clientId;
@@ -79,6 +87,7 @@ export class ConnectionModel {
     this.propertyCadastralKey = propertyCadastralKey;
     this.zoneId = zoneId;
     this.userId = userId;
+    this.parishId = ConnectionModel.normalizeOptionalText(parishId);
   }
 
   // --- Getters y Setters ---
@@ -257,6 +266,13 @@ export class ConnectionModel {
     this.userId = value;
   }
 
+  public getParishId(): string | null {
+    return this.parishId;
+  }
+  public setParishId(value?: string | null): void {
+    this.parishId = ConnectionModel.normalizeOptionalText(value);
+  }
+
   // --- Conversión a JSON ---
   public toJSON(): Record<string, any> {
     return {
@@ -285,6 +301,7 @@ export class ConnectionModel {
       propertyCadastralKey: this.propertyCadastralKey,
       zoneId: this.zoneId,
       userId: this.userId,
+      parishId: this.parishId,
     };
   }
 
